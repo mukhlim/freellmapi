@@ -1,0 +1,36 @@
+<Project>
+  <!--
+    Builds the React panels in ui/ with Bun and embeds its dist/ as "web/..." resources, so the
+    single-file exe carries the UI (see WebHost.EmbeddedAssets). Requires Bun on PATH; package.json
+    names the version (packageManager). Skipped in IDE design-time builds.
+  -->
+  <PropertyGroup>
+    <WebUiRoot>$(MSBuildThisFileDirectory)ui\</WebUiRoot>
+    <WebUiRestored>$(WebUiRoot)node_modules\.launcher-restored</WebUiRestored>
+  </PropertyGroup>
+  <ItemGroup>
+    <WebUiInput Include="$(WebUiRoot)src\**;$(WebUiRoot)index.html;$(WebUiRoot)build.ts;$(WebUiRoot)tsconfig.json;$(WebUiRestored)" />
+  </ItemGroup>
+
+  <Target Name="RestoreWebUi" Condition="'$(DesignTimeBuild)' != 'true'" Inputs="$(WebUiRoot)package.json;$(WebUiRoot)bun.lock" Outputs="$(WebUiRestored)">
+    <Exec Command="bun --version" ConsoleToMSBuild="true" StandardOutputImportance="low" IgnoreExitCode="true" ContinueOnError="true">
+      <Output TaskParameter="ExitCode" PropertyName="_BunExitCode" />
+    </Exec>
+    <Error Condition="'$(_BunExitCode)' != '0'" Text="Building the launcher needs Bun (https://bun.sh) on PATH to bundle the web panels." />
+    <Exec Command="bun install --frozen-lockfile" WorkingDirectory="$(WebUiRoot)" />
+    <Touch Files="$(WebUiRestored)" AlwaysCreate="true" />
+  </Target>
+
+  <Target Name="BuildWebUi" DependsOnTargets="RestoreWebUi" Condition="'$(DesignTimeBuild)' != 'true'" Inputs="@(WebUiInput)" Outputs="$(WebUiRoot)dist\index.html">
+    <Exec Command="bun run build" WorkingDirectory="$(WebUiRoot)" />
+  </Target>
+
+  <!-- AssignTargetPaths precedes all resource processing, so the resources are picked up. -->
+  <Target Name="EmbedWebUi" DependsOnTargets="BuildWebUi" BeforeTargets="AssignTargetPaths" Condition="'$(DesignTimeBuild)' != 'true'">
+    <!-- Qualified metadata: an unqualified %(Filename) would batch over every existing EmbeddedResource. -->
+    <ItemGroup>
+      <_WebUiFile Include="$(WebUiRoot)dist\**" />
+      <EmbeddedResource Include="@(_WebUiFile)" LogicalName="web/%(_WebUiFile.RecursiveDir)%(_WebUiFile.Filename)%(_WebUiFile.Extension)" />
+    </ItemGroup>
+  </Target>
+</Project>

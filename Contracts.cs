@@ -1,0 +1,55 @@
+namespace FreeLLMAPI.Launcher;
+
+// JSON shapes shared with the React panels (ui/src/launcher.ts). Serialized camelCase.
+
+internal sealed record StateDto(
+    string Version,
+    string State,
+    string Title,
+    string Detail,
+    bool Running,
+    bool CanToggle,
+    bool CanRestart,
+    bool CanMaintain,
+    bool CanReload,
+    int Port,
+    string Host,
+    bool AllowLan,
+    string ApiUrl,
+    string AnthropicUrl,
+    string DashboardUrl,
+    string? LanUrl,
+    string? NodeVersion,
+    string? NodePath,
+    bool NodeSupported,
+    string RepoPath,
+    bool RepoOk,
+    bool LogVisible,
+    string? BusyTitle,
+    int? CrashCode);
+
+/// <summary>Outcome of an action. <c>NeedsBuild</c> asks the UI to offer "Install &amp; build".</summary>
+internal sealed record OpResult(bool Ok, string? Error = null, bool NeedsBuild = false, bool RestartSuggested = false, string? Message = null)
+{
+    public static readonly OpResult Success = new(true);
+    public static OpResult Fail(string error) => new(false, error);
+}
+
+internal sealed record SettingsDto(string RepoPath, string NodePath, int Port, bool AllowLan, bool AutoStartServer, bool RunAtLogin);
+
+internal sealed record NodeInfoDto(bool Found, string? Path, string? Version, bool Supported);
+
+internal sealed record UpdateCheckDto(bool Ok, string? Error, int Behind, string[] Commits);
+
+internal sealed record PathResult(string? Path);
+
+/// <summary>The unified API key, or why it could not be read. Never part of StateDto: that is broadcast to every pane.</summary>
+internal sealed record KeyResult(string? Key, string? Error);
+
+internal sealed record SectionState(string Title, bool Open);
+
+internal sealed record InstallRequest(bool StartAfter);
+
+internal sealed record VisibleRequest(bool Visible);
+
+internal sealed record BrowseRequest(string? Initial);
