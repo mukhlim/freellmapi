@@ -85,7 +85,7 @@ internal sealed partial class MainForm : KryptonForm
         SuspendLayout();
         AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
-        Text = "FreeLLMAPI";
+        Text = $"FreeLLMAPI {AppVersion}";
         Icon = _appIcon;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1280, 800);

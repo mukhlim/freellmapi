@@ -9,7 +9,10 @@
     <RootNamespace>FreeLLMAPI.Service</RootNamespace>
     <AssemblyName>FreeLLMAPI.Service</AssemblyName>
     <ApplicationIcon>..\app.ico</ApplicationIcon>
+    <!-- Fixed, and no commit hash in it: the launcher offers "Update service" whenever this exe's
+         bytes differ from the installed copy, so they must change only when its code does. -->
     <Version>1.0.0</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <Product>FreeLLMAPI Launcher</Product>
 
     <!-- One .exe on the installed .NET runtime; the launcher publishes it next to its own exe. -->
