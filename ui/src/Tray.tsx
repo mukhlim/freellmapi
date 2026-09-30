@@ -79,6 +79,8 @@ export function Tray() {
 
   const running = state?.running ?? false;
   const busy = state?.state === 'busy';
+  // An installed service keeps the server running after the launcher exits.
+  const service = state?.serviceInstalled ?? false;
   return (
     <div style={fit} className="flex flex-col overflow-hidden rounded-[8px] border-2 border-edge bg-sunken p-1.5">
       <div className="rounded-[6px] border border-line bg-canvas px-3 pt-2.5 pb-3">
@@ -92,7 +94,7 @@ export function Tray() {
             <Dot state={state?.state} />
             {state?.title ?? '…'}
           </dd>
-          <dt className="text-fg-3">Alamat</dt>
+          <dt className="text-fg-3">Address</dt>
           <dd className="truncate font-mono text-[11.5px]">{state ? `${state.host}:${state.port}` : '—'}</dd>
           <dt className="text-fg-3">Node</dt>
           <dd className="truncate font-mono text-[11.5px]">{state?.nodeVersion ? `v${state.nodeVersion}` : '—'}</dd>
@@ -100,14 +102,14 @@ export function Tray() {
       </div>
       <div ref={menu} role="menu" className="mt-auto flex flex-col">
         <Item icon={AppWindow} strong onClick={() => act('/api/window/show')}>
-          Tampilkan FreeLLMAPI
+          Show FreeLLMAPI
         </Item>
         <Item icon={Globe} onClick={() => act('/api/open/browser')}>
-          Buka di browser
+          Open in browser
         </Item>
         <hr className="mx-2.5 my-1 border-line" />
         <Item icon={running ? Square : Play} disabled={!state?.canToggle} onClick={() => act('/api/server/toggle')}>
-          {running ? 'Hentikan server' : 'Jalankan server'}
+          {running ? 'Stop server' : 'Start server'}
         </Item>
         <Item icon={RotateCw} disabled={!state?.canRestart} onClick={() => act('/api/server/restart')}>
           Restart server
@@ -115,17 +117,22 @@ export function Tray() {
         <hr className="mx-2.5 my-1 border-line" />
         {confirmExit ? (
           <div className="flex h-8 items-center gap-1.5 px-2.5 text-[12px]">
-            <span className="flex-1 truncate text-warn">Server ikut berhenti.</span>
+            <span className="flex-1 truncate text-warn">Server ikut stop.</span>
             <button type="button" role="menuitem" className="btn btn-sm btn-danger" onClick={() => act('/api/window/exit')}>
-              Keluar
+              Exit
             </button>
             <button type="button" role="menuitem" className="btn btn-sm" onClick={() => setConfirmExit(false)}>
-              Batal
+              Cancel
             </button>
           </div>
         ) : (
-          <Item icon={Power} disabled={busy} hint={busy ? state?.busyTitle ?? undefined : undefined} onClick={() => (running ? setConfirmExit(true) : act('/api/window/exit'))}>
-            Keluar
+          <Item
+            icon={Power}
+            disabled={busy}
+            hint={busy ? (state?.busyTitle ?? undefined) : service && running ? 'server tetap running' : undefined}
+            onClick={() => (running && !service ? setConfirmExit(true) : act('/api/window/exit'))}
+          >
+            Exit
           </Item>
         )}
       </div>

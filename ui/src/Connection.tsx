@@ -33,11 +33,11 @@ export function ConnectionSections() {
     return latest.key;
   };
 
-  const keyDisplay = key?.key ? (reveal ? key.key : mask(key.key)) : (key?.error ?? 'Memuat…');
+  const keyDisplay = key?.key ? (reveal ? key.key : mask(key.key)) : (key?.error ?? 'Loading…');
 
   return (
     <>
-      <Section title="Koneksi" icon={Plug} summary={<span className="font-mono">{bare(state?.anthropicUrl)}</span>}>
+      <Section title="Connection" icon={Plug} summary={<span className="font-mono">{bare(state?.anthropicUrl)}</span>}>
         <CopyField label="OpenAI" value={state?.apiUrl ?? ''} display={bare(state?.apiUrl)} />
         <CopyField label="Anthropic" value={state?.anthropicUrl ?? ''} display={bare(state?.anthropicUrl)} />
         <CopyField label="API key" value={currentKey} display={keyDisplay} muted={!key?.key}>
@@ -46,8 +46,8 @@ export function ConnectionSections() {
             className="input-addon"
             disabled={!key?.key}
             onClick={() => setReveal(!reveal)}
-            aria-label={reveal ? 'Sembunyikan API key' : 'Tampilkan API key'}
-            title={reveal ? 'Sembunyikan' : 'Tampilkan'}
+            aria-label={reveal ? 'Hide API key' : 'Show API key'}
+            title={reveal ? 'Hide' : 'Show'}
           >
             {reveal ? <EyeOff size={15} strokeWidth={2} /> : <Eye size={15} strokeWidth={2} />}
           </button>
@@ -111,7 +111,7 @@ function CopyField({
         onFocus={event => event.currentTarget.select()}
       />
       {children}
-      <button type="button" className="input-addon" disabled={muted} onClick={() => void copy()} aria-label={`Salin ${label}`} title={`Salin ${label}`}>
+      <button type="button" className="input-addon" disabled={muted} onClick={() => void copy()} aria-label={`Copy ${label}`} title={`Copy ${label}`}>
         {copied ? <Check size={15} strokeWidth={2.2} className="text-good" /> : <Copy size={15} strokeWidth={2} />}
       </button>
     </div>

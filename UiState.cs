@@ -54,7 +54,7 @@ internal sealed class UiState
 
     public void SetSection(string title, bool open)
     {
-        if (string.IsNullOrWhiteSpace(title) || title.Length > MaxTitleLength) throw new ArgumentException("Judul seksi tidak valid.");
+        if (string.IsNullOrWhiteSpace(title) || title.Length > MaxTitleLength) throw new ArgumentException("Invalid section title.");
         lock (_gate)
         {
             if (_sections.TryGetValue(title, out bool current) && current == open) return;

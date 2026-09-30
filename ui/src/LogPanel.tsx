@@ -8,7 +8,7 @@ const timeFormat = new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '
 function tone(message: string) {
   if (/\b(error|gagal|failed|fatal|exception)\b/i.test(message)) return 'text-bad';
   if (/\b(warn|warning|peringatan)\b/i.test(message)) return 'text-warn';
-  if (message.startsWith('[launcher]')) return 'text-accent-2';
+  if (/^\[(launcher|service|setup)\]/.test(message)) return 'text-accent-2';
   if (message.startsWith('$ ')) return 'text-fg';
   return 'text-silver';
 }
@@ -35,17 +35,17 @@ export function LogPanel() {
     <div className="flex h-full flex-col bg-code">
       <div className="flex items-center gap-2 border-b border-line bg-sunken px-3 py-2">
         <ScrollText size={14} className="text-fg-3" />
-        <span className="text-[12.5px] font-semibold">Log server</span>
-        <span className="font-mono text-[11px] text-fg-3">{lines.length} baris</span>
+        <span className="text-[12.5px] font-semibold">Server log</span>
+        <span className="font-mono text-[11px] text-fg-3">{lines.length} lines</span>
         <div className="ml-auto flex gap-2">
           <Button size="sm" icon={Trash2} onClick={() => void post('/api/log/clear')}>
-            Bersihkan
+            Clear
           </Button>
           <Button size="sm" icon={copied ? CheckIcon : Copy} onClick={() => void copy()}>
-            {copied ? 'Tersalin' : 'Salin semua'}
+            {copied ? 'Copied' : 'Copy all'}
           </Button>
-          <Button size="sm" icon={X} aria-label="Tutup log" onClick={() => void post('/api/log/visible', { visible: false })}>
-            Tutup
+          <Button size="sm" icon={X} aria-label="Close log" onClick={() => void post('/api/log/visible', { visible: false })}>
+            Close
           </Button>
         </div>
       </div>

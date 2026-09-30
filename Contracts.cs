@@ -26,10 +26,16 @@ internal sealed record StateDto(
     bool RepoOk,
     bool LogVisible,
     string? BusyTitle,
-    int? CrashCode);
+    int? CrashCode,
+    bool ServiceInstalled,
+    bool ServiceAvailable,
+    string? ServiceOutdated);
 
-/// <summary>Outcome of an action. <c>NeedsBuild</c> asks the UI to offer "Install &amp; build".</summary>
-internal sealed record OpResult(bool Ok, string? Error = null, bool NeedsBuild = false, bool RestartSuggested = false, string? Message = null)
+/// <summary>
+/// Outcome of an action. <c>NeedsBuild</c> asks the UI to offer "Install &amp; build";
+/// <c>ServiceApply</c> to apply saved settings to the Windows service.
+/// </summary>
+internal sealed record OpResult(bool Ok, string? Error = null, bool NeedsBuild = false, bool RestartSuggested = false, string? Message = null, bool ServiceApply = false)
 {
     public static readonly OpResult Success = new(true);
     public static OpResult Fail(string error) => new(false, error);

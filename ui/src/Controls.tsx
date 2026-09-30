@@ -1,5 +1,26 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Download, ExternalLink, FileCog, FolderOpen, Hammer, LayoutDashboard, MoreHorizontal, Play, Power, RefreshCw, RotateCw, ScrollText, Server, Settings2, Square, Wrench } from 'lucide-react';
+import {
+  Download,
+  ExternalLink,
+  FileCog,
+  FolderOpen,
+  Hammer,
+  LayoutDashboard,
+  MoreHorizontal,
+  Play,
+  Power,
+  RefreshCw,
+  RotateCw,
+  ScrollText,
+  Server,
+  ServerCog,
+  Settings2,
+  ShieldCheck,
+  Square,
+  TriangleAlert,
+  Unplug,
+  Wrench,
+} from 'lucide-react';
 import { post, useLauncher, type OpResult, type UpdateCheck } from './api';
 import { ConnectionSections } from './Connection';
 import { SettingsDialog } from './SettingsDialog';
@@ -19,11 +40,11 @@ export function Controls() {
   const [pending, setPending] = useState<string | null>(null);
 
   const close = useCallback(() => setDialog(null), []);
-  const fail = (text: string, title = 'Gagal') => setDialog({ kind: 'message', tone: 'error', title, text });
+  const fail = (text: string, title = 'Failed') => setDialog({ kind: 'message', tone: 'error', title, text });
 
   // A long job (install & build, update) reports its end as an "operation" event.
   useEffect(() => {
-    if (operation?.state === 'failed') setDialog({ kind: 'message', tone: 'error', title: `${operation.name} gagal`, text: operation.message ?? 'Lihat log untuk detailnya.' });
+    if (operation?.state === 'failed') setDialog({ kind: 'message', tone: 'error', title: `${operation.name} failed`, text: operation.message ?? 'Cek log untuk detail.' });
     if (operation?.state === 'succeeded' && operation.message) setDialog({ kind: 'message', tone: 'info', title: `${operation.name} selesai`, text: operation.message });
   }, [operation]);
 
@@ -36,12 +57,12 @@ export function Controls() {
           kind: 'confirm',
           tone: 'question',
           title: 'Belum di-build',
-          text: 'FreeLLMAPI belum di-install atau di-build.\n\nJalankan "npm ci" dan "npm run build" sekarang? Butuh beberapa menit dan koneksi internet.',
+          text: 'FreeLLMAPI belum di-install atau di-build.\n\nRun "npm ci" dan "npm run build" sekarang? Butuh beberapa menit dan internet.',
           confirm: 'Install & build',
           onConfirm: () => void run('build', () => post('/api/maintenance/install-build', { startAfter: true })),
         });
       } else if (!result.ok) {
-        fail(result.error ?? 'Terjadi kesalahan.');
+        fail(result.error ?? 'Terjadi error.');
       } else if (result.message && key !== 'build' && key !== 'update') {
         setDialog({ kind: 'message', tone: 'info', title: 'Selesai', text: result.message });
       }
@@ -57,13 +78,13 @@ export function Controls() {
     setPending('check');
     try {
       const check = await post<UpdateCheck>('/api/update/check');
-      if (!check.ok) return fail(check.error ?? 'Gagal mengecek update.');
-      if (check.behind === 0) return setDialog({ kind: 'message', tone: 'info', title: 'Sudah terbaru', text: 'FreeLLMAPI sudah versi terbaru.' });
+      if (!check.ok) return fail(check.error ?? 'Check update failed.');
+      if (check.behind === 0) return setDialog({ kind: 'message', tone: 'info', title: 'Up to date', text: 'FreeLLMAPI sudah up to date.' });
       const more = check.behind - check.commits.length;
       setDialog({
         kind: 'confirm',
         tone: 'question',
-        title: `Ada ${check.behind} perubahan baru`,
+        title: `Ada ${check.behind} commit baru`,
         text: (
           <>
             <ul className="flex flex-col gap-1 font-mono text-[11.5px] text-fg">
@@ -73,12 +94,12 @@ export function Controls() {
                   {commit.slice(7)}
                 </li>
               ))}
-              {more > 0 && <li className="text-fg-3">… dan {more} lainnya</li>}
+              {more > 0 && <li className="text-fg-3">… dan {more} commit lagi</li>}
             </ul>
-            <p className="mt-3">Update sekarang? Server dihentikan sebentar lalu dijalankan lagi.</p>
+            <p className="mt-3">Update sekarang? Server di-stop sebentar lalu di-start lagi.</p>
           </>
         ),
-        confirm: 'Update sekarang',
+        confirm: 'Update now',
         onConfirm: () => void run('update', () => post('/api/update/apply')),
       });
     } catch (error) {
@@ -90,6 +111,36 @@ export function Controls() {
 
   const busy = pending !== null || state?.state === 'busy';
   const running = state?.running ?? false;
+  const service = state?.serviceInstalled ?? false;
+
+  // Install and update are the same elevated setup (Service/Setup.cs), reported as an operation.
+  const installService = () => void run('service', () => post('/api/service/install'));
+  const confirmInstall = () =>
+    setDialog({
+      kind: 'confirm',
+      tone: 'question',
+      title: 'Install service',
+      text:
+        'Server akan di-run oleh Windows sebagai service FreeLLMAPI (account NT SERVICE\\FreeLLMAPI):\n\n' +
+        '• tetap running walau launcher di-close atau di-update\n' +
+        '• auto-start saat Windows boot, sebelum login\n' +
+        '• auto-restart kalau crash\n\n' +
+        'Butuh admin rights (UAC). Server yang sedang running di-stop sebentar.',
+      confirm: 'Install',
+      onConfirm: installService,
+    });
+  const confirmUninstall = () =>
+    setDialog({
+      kind: 'confirm',
+      tone: 'question',
+      title: 'Uninstall service',
+      text:
+        'Service FreeLLMAPI dihapus dan server kembali di-run oleh launcher, jadi ikut stop saat launcher exit.\n\n' +
+        'Data dan settings FreeLLMAPI tidak berubah. Butuh admin rights (UAC).',
+      confirm: 'Uninstall service',
+      danger: true,
+      onConfirm: () => void run('service', () => post('/api/service/uninstall')),
+    });
 
   return (
     <div className="relative flex h-full flex-col">
@@ -113,7 +164,7 @@ export function Controls() {
               disabled={!state?.canToggle || busy}
               onClick={() => void run('toggle', () => post('/api/server/toggle'))}
             >
-              {running ? 'Hentikan server' : 'Jalankan server'}
+              {running ? 'Stop server' : 'Start server'}
             </Button>
             <Button icon={RotateCw} disabled={!state?.canRestart || busy} onClick={() => void run('restart', () => post('/api/server/restart'))}>
               Restart
@@ -125,7 +176,7 @@ export function Controls() {
           <Section title="Dashboard" icon={LayoutDashboard}>
             <div className="grid grid-cols-2 gap-2">
               <Button icon={RefreshCw} disabled={!state?.canReload} onClick={() => void run('reload', () => post('/api/dashboard/reload'))}>
-                Muat ulang
+                Reload
               </Button>
               <Button icon={ExternalLink} onClick={() => void run('browser', () => post('/api/open/browser'))}>
                 Browser
@@ -133,10 +184,10 @@ export function Controls() {
             </div>
           </Section>
 
-          <Section title="Perawatan" icon={Wrench} summary={state?.busyTitle ?? undefined}>
+          <Section title="Maintenance" icon={Wrench} summary={state?.busyTitle ?? undefined}>
             <div className="grid grid-cols-2 gap-2">
               <Button icon={Download} disabled={!state?.canMaintain || busy} onClick={() => void checkUpdate()}>
-                {pending === 'check' ? 'Mengecek…' : 'Cek update'}
+                {pending === 'check' ? 'Checking…' : 'Check update'}
               </Button>
               <Button
                 icon={Hammer}
@@ -146,8 +197,8 @@ export function Controls() {
                     kind: 'confirm',
                     tone: 'question',
                     title: 'Install & build',
-                    text: 'Install ulang dependensi (npm ci) lalu build ulang (npm run build)?\n\nServer dihentikan selama proses ini, lalu dijalankan lagi.',
-                    confirm: 'Mulai',
+                    text: 'Reinstall dependencies (npm ci) lalu rebuild (npm run build)?\n\nServer di-stop selama proses ini, lalu di-start lagi.',
+                    confirm: 'Start',
                     onConfirm: () => void run('build', () => post('/api/maintenance/install-build', { startAfter: false })),
                   })
                 }
@@ -157,13 +208,66 @@ export function Controls() {
             </div>
           </Section>
 
-          <Section title="Lainnya" icon={MoreHorizontal}>
+          <Section
+            title="Service"
+            icon={ServerCog}
+            summary={
+              state?.serviceOutdated ? (
+                <span className="text-warn">Update needed</span>
+              ) : service ? (
+                'Windows service'
+              ) : (
+                'Run by launcher'
+              )
+            }
+          >
+            {service ? (
+              <>
+                <p className="text-[12px] leading-relaxed text-fg-2">
+                  Server running sebagai Windows service <span className="font-mono text-fg">FreeLLMAPI</span>: tetap running walau launcher di-close, dan
+                  auto-start saat Windows boot.
+                </p>
+                {state?.serviceOutdated && (
+                  <div className="flex gap-2 rounded-[8px] border-2 border-warn/50 bg-warn/10 px-2.5 py-2 text-[12px] leading-snug text-fg">
+                    <TriangleAlert size={15} className="mt-px shrink-0 text-warn" />
+                    <span>{state.serviceOutdated} Klik Update untuk apply (butuh admin rights).</span>
+                  </div>
+                )}
+                <div className="grid grid-cols-2 gap-2">
+                  <Button icon={RefreshCw} variant={state?.serviceOutdated ? 'primary' : 'default'} disabled={!state?.serviceAvailable || busy} onClick={installService}>
+                    Update
+                  </Button>
+                  <Button icon={Unplug} disabled={busy} onClick={confirmUninstall}>
+                    Uninstall
+                  </Button>
+                  <Button icon={FolderOpen} className="col-span-2" onClick={() => void run('service-logs', () => post('/api/open/service-logs'))}>
+                    Service log folder
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-[12px] leading-relaxed text-fg-2">
+                  Server sekarang ikut stop saat launcher exit. Sebagai Windows service, server tetap running tanpa launcher dan auto-start saat Windows
+                  boot.
+                </p>
+                <Button icon={ShieldCheck} disabled={!state?.serviceAvailable || !state?.canMaintain || busy} onClick={confirmInstall}>
+                  Install service
+                </Button>
+                {state && !state.serviceAvailable && (
+                  <p className="text-[11.5px] text-fg-3">FreeLLMAPI.Service.exe tidak ada di samping launcher. Publish ulang launcher.</p>
+                )}
+              </>
+            )}
+          </Section>
+
+          <Section title="More" icon={MoreHorizontal}>
             <div className="grid grid-cols-2 gap-2">
               <Button icon={ScrollText} onClick={() => void run('log', () => post('/api/log/visible', { visible: !state?.logVisible }))}>
-                {state?.logVisible ? 'Tutup log' : 'Log'}
+                {state?.logVisible ? 'Hide log' : 'Log'}
               </Button>
               <Button icon={Settings2} onClick={() => setDialog({ kind: 'settings' })}>
-                Pengaturan
+                Settings
               </Button>
               <Button icon={FolderOpen} onClick={() => void run('folder', () => post('/api/open/folder'))}>
                 Folder
@@ -178,7 +282,7 @@ export function Controls() {
 
       {/* Exiting lives in the tray menu; the window's X only hides it there. */}
       <div className="flex items-center justify-center gap-1.5 border-t border-line py-2 font-mono text-[10px] text-fg-3">
-        <Power size={11} /> Launcher {state?.version ?? ''} · keluar lewat menu tray
+        <Power size={11} /> Launcher {state?.version ?? ''} · exit lewat tray menu
       </div>
 
       {dialog?.kind === 'message' && (
@@ -202,7 +306,7 @@ export function Controls() {
               >
                 {dialog.confirm}
               </Button>
-              <Button onClick={close}>Batal</Button>
+              <Button onClick={close}>Cancel</Button>
             </>
           }
         >
@@ -215,6 +319,10 @@ export function Controls() {
           onRestart={() => {
             close();
             void run('restart', () => post('/api/server/restart'));
+          }}
+          onApplyService={() => {
+            close();
+            installService();
           }}
           onMessage={(tone, title, text) => setDialog({ kind: 'message', tone, title, text })}
         />

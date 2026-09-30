@@ -20,9 +20,10 @@ internal sealed class EventHub
     private readonly List<Channel<SseItem<object>>> _subscribers = [];
     private bool _closed;
 
-    public void Log(string message)
+    /// <summary><paramref name="time"/>: when it was written, for lines read back from a log file.</summary>
+    public void Log(string message, DateTimeOffset? time = null)
     {
-        var entry = new LogEntry(DateTimeOffset.Now, message);
+        var entry = new LogEntry(time ?? DateTimeOffset.Now, message);
         lock (_gate)
         {
             _backlog.Enqueue(entry);

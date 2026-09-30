@@ -22,8 +22,9 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <DebugType>none</DebugType>
     <AllowedReferenceRelatedFileExtensions>none</AllowedReferenceRelatedFileExtensions>
-    <!-- ui/ is the React source (and its node_modules); dist/ is where the exe is published. -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);ui/**;dist/**</DefaultItemExcludes>
+    <!-- ui/ is the React source (and its node_modules); dist/ is where the exe is published;
+         Service/ is the Windows service host, its own project. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);ui/**;dist/**;Service/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -44,6 +45,12 @@
   <ItemGroup>
     <EmbeddedResource Include="app.ico" LogicalName="app.ico" />
   </ItemGroup>
+
+  <!-- The service host ships next to the launcher exe, which installs it from there (ServiceClient.cs). -->
+  <Target Name="PublishServiceHost" AfterTargets="Publish">
+    <MSBuild Projects="Service\FreeLLMAPI.Service.csproj" Targets="Restore" Properties="Configuration=$(Configuration)" />
+    <MSBuild Projects="Service\FreeLLMAPI.Service.csproj" Targets="Publish" Properties="Configuration=$(Configuration);PublishDir=$(PublishDir)" />
+  </Target>
 
   <Import Project="WebUi.targets" />
 

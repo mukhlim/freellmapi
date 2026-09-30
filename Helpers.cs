@@ -1,8 +1,6 @@
 using System.Diagnostics;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
-using System.Security.Cryptography;
-using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Microsoft.Win32;
 
@@ -75,58 +73,9 @@ internal static class Locator
         Version.TryParse(version, out var v) && v >= new Version(20, 18, 0) && v < new Version(25, 0, 0);
 }
 
-/// <summary>Reads and bootstraps the repo's .env file.</summary>
-internal static class EnvFile
-{
-    public static string PathIn(string repo) => Path.Combine(repo, ".env");
-
-    public static string? ReadValue(string repo, string key)
-    {
-        var file = PathIn(repo);
-        if (!File.Exists(file)) return null;
-        var pattern = new Regex($@"^\s*{Regex.Escape(key)}\s*=\s*(.*?)\s*$");
-        foreach (var line in File.ReadLines(file))
-        {
-            var m = pattern.Match(line);
-            if (m.Success) return m.Groups[1].Value.Trim('"', '\'');
-        }
-        return null;
-    }
-
-    public static int? ReadPort(string repo) =>
-        int.TryParse(ReadValue(repo, "PORT"), out int port) && port is > 0 and < 65536 ? port : null;
-
-    public static bool HasEncryptionKey(string repo) =>
-        ReadValue(repo, "ENCRYPTION_KEY") is { Length: 64 } key && key.All(Uri.IsHexDigit);
-
-    /// <summary>
-    /// Creates .env with a fresh ENCRYPTION_KEY, but only for a brand-new install
-    /// (no .env and no database yet). An existing database may already be encrypted
-    /// with a different key, and a new one would make its provider keys unreadable.
-    /// </summary>
-    public static bool CreateForFreshInstall(string repo, int port)
-    {
-        if (File.Exists(PathIn(repo))) return false;
-        if (File.Exists(Path.Combine(repo, "server", "data", "freeapi.db"))) return false;
-
-        string key = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
-        File.WriteAllText(PathIn(repo), $"ENCRYPTION_KEY={key}\nPORT={port}\n");
-        return true;
-    }
-}
-
 /// <summary>Reads FreeLLMAPI's own SQLite database (read-only).</summary>
 internal static class FreeLlmDatabase
 {
-    /// <summary>
-    /// server/data/freeapi.db, or FREEAPI_DB_PATH from .env — which the server resolves
-    /// against its working directory, the repo root when the launcher starts it.
-    /// </summary>
-    public static string PathIn(string repo) =>
-        EnvFile.ReadValue(repo, "FREEAPI_DB_PATH") is { Length: > 0 } custom
-            ? Path.GetFullPath(custom, repo)
-            : Path.Combine(repo, "server", "data", "freeapi.db");
-
     /// <summary>
     /// The unified API key clients authenticate with. The server keeps it in plain text in
     /// its settings table (db/index.ts getUnifiedApiKey), so it is read fresh each time and
@@ -134,7 +83,7 @@ internal static class FreeLlmDatabase
     /// </summary>
     public static string? ReadUnifiedKey(string repo)
     {
-        string path = PathIn(repo);
+        string path = EnvFile.DatabasePath(repo);
         if (!File.Exists(path)) return null;
         var connection = new SqliteConnectionStringBuilder
         {
@@ -189,7 +138,7 @@ internal static class Shell
         link.TargetPath = exe;
         link.WorkingDirectory = Path.GetDirectoryName(exe);
         link.IconLocation = exe + ",0";
-        link.Description = "Jalankan dan kelola server FreeLLMAPI";
+        link.Description = "Start dan manage server FreeLLMAPI";
         link.Save();
     }
 

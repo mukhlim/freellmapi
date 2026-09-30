@@ -111,11 +111,12 @@ internal sealed partial class MainForm : KryptonForm
         _tray.MouseClick += async (_, _) =>
         {
             try { await _trayPopup.ToggleAsync(Cursor.Position); }
-            catch (Exception error) when (error is COMException or InvalidOperationException) { Log("Menu tray: " + error.Message); }
+            catch (Exception error) when (error is COMException or InvalidOperationException) { Log("Tray menu: " + error.Message); }
         };
 
         _server.Output += line => _events.Log(AnsiEscape.Replace(line, ""));
         _server.UnexpectedExit += code => BeginInvoke(() => OnServerCrashed(code));
+        _serviceLog = new ServiceLogTail((time, line) => _events.Log(AnsiEscape.Replace(line, ""), time));
         _healthTimer.Tick += async (_, _) => await RefreshStateAsync();
     }
 
@@ -190,7 +191,7 @@ internal sealed partial class MainForm : KryptonForm
         ResolveNode();
         Log(Locator.IsRepo(_settings.RepoPath)
             ? $"Folder: {_settings.RepoPath}"
-            : "Folder FreeLLMAPI belum diatur. Buka Pengaturan untuk memilihnya.");
+            : "Folder FreeLLMAPI belum di-set. Buka Settings untuk memilihnya.");
 
         await _host.StartAsync();
         try
@@ -202,18 +203,20 @@ internal sealed partial class MainForm : KryptonForm
         }
         catch (WebView2RuntimeNotFoundException)
         {
-            Dialogs.Show(this, "WebView2 Runtime tidak ditemukan.\n\nInstall dari go.microsoft.com/fwlink/p/?LinkId=2124703 lalu buka launcher lagi.",
+            Dialogs.Show(this, "WebView2 Runtime not found.\n\nInstall dari go.microsoft.com/fwlink/p/?LinkId=2124703 lalu buka launcher lagi.",
                 "FreeLLMAPI", MessageBoxButtons.OK, MessageBoxIcon.Error);
             _exiting = true;
             Close();
             return;
         }
 
+        _bundledServiceHash = ServiceSetup.FileHash(ServiceSetup.BundledExe);
         await RefreshStateAsync();
         _healthTimer.Start();
         if (Visible) await StartPanelsAsync();
 
-        if (_settings.AutoStartServer && _state == ServerState.Stopped && Locator.IsRepo(_settings.RepoPath))
+        // An installed service starts with Windows instead.
+        if (_settings.AutoStartServer && !ServiceMode && _state == ServerState.Stopped && Locator.IsRepo(_settings.RepoPath))
         {
             var result = await StartServerAsync();
             if (!result.Ok) Log(result.NeedsBuild ? "FreeLLMAPI belum di-install/di-build. Klik \"Install & build\"." : result.Error ?? "");
@@ -271,8 +274,8 @@ internal sealed partial class MainForm : KryptonForm
             if (!_trayHintShown)
             {
                 _trayHintShown = true;
-                _tray.ShowBalloonTip(3000, "FreeLLMAPI masih berjalan",
-                    "Launcher ada di tray. Klik ikonnya untuk membuka menu.", ToolTipIcon.Info);
+                _tray.ShowBalloonTip(3000, "FreeLLMAPI masih running",
+                    "Launcher ada di tray. Klik icon-nya untuk buka menu.", ToolTipIcon.Info);
             }
             return;
         }
@@ -302,7 +305,9 @@ internal sealed partial class MainForm : KryptonForm
         _exiting = true;
         _trayPopup.Dismiss();
         _healthTimer.Stop();
+        // Only the node the launcher runs itself; an installed service keeps running.
         await _server.StopAsync();
+        _serviceLog.Dispose();
         await _host.DisposeAsync();
         Close();
     }
@@ -349,7 +354,7 @@ internal sealed partial class MainForm : KryptonForm
                 if (Busy) return OpResult.Fail($"Tunggu {_operation} selesai.");
                 BeginInvoke(async () => await ExitAsync());
                 break;
-            default: return OpResult.Fail("Perintah tidak dikenal.");
+            default: return OpResult.Fail("Unknown command.");
         }
         return OpResult.Success;
     }
@@ -399,8 +404,8 @@ internal sealed partial class MainForm : KryptonForm
         _statusText.Text = title;
         _statusDetail.Text = detail;
         _statusDetail.IsLink = state is ServerState.Running or ServerState.External;
-        _bindInfo.Text = _settings.AllowLan ? $"LAN · 0.0.0.0:{CurrentPort}" : $"Lokal · 127.0.0.1:{CurrentPort}";
-        _nodeInfo.Text = _nodeVersion != null ? $"Node v{_nodeVersion}" : "Node tidak ditemukan";
+        _bindInfo.Text = (ServiceMode ? "Service · " : CurrentAllowLan ? "LAN · " : "Local · ") + $"{CurrentHost}:{CurrentPort}";
+        _nodeInfo.Text = _nodeVersion != null ? $"Node v{_nodeVersion}" : "Node not found";
         _tray.Icon = TrayIconFor(state);
         _tray.Text = $"FreeLLMAPI — {title}".Length > 63 ? "FreeLLMAPI" : $"FreeLLMAPI — {title}";
     }
@@ -482,9 +487,9 @@ internal sealed partial class MainForm : KryptonForm
         }
         catch (Exception ex)
         {
-            Log("Dashboard gagal dimuat: " + ex.Message);
+            Log("Dashboard failed to load: " + ex.Message);
             _dashboard.Visible = false;
-            _webFallback.Text = "Dashboard tidak bisa ditampilkan di sini.\nKlik \"Buka browser\".";
+            _webFallback.Text = "Dashboard tidak bisa tampil di sini.\nKlik \"Browser\".";
             _webFallback.Visible = true;
         }
     }
@@ -524,12 +529,12 @@ internal sealed partial class MainForm : KryptonForm
         _showingDashboard = false;
         _dashboard.CoreWebView2.NavigateToString(state switch
         {
-            ServerState.Starting => Placeholder("Memulai server …", "Dashboard akan muncul otomatis begitu server siap.", spinner: true),
-            ServerState.Busy => Placeholder(_operation + " …", "Progres bisa dilihat di panel log.", spinner: true),
-            ServerState.Crashed => Placeholder("Server berhenti karena error", "Lihat panel log untuk penyebabnya, lalu klik Jalankan server."),
+            ServerState.Starting => Placeholder("Starting server …", "Dashboard muncul otomatis begitu server ready.", spinner: true),
+            ServerState.Busy => Placeholder(_operation + " …", "Progress bisa dilihat di panel log.", spinner: true),
+            ServerState.Crashed => Placeholder("Server crashed", "Cek panel log untuk penyebabnya, lalu klik Start server."),
             _ => Locator.IsRepo(_settings.RepoPath)
-                ? Placeholder("Server belum berjalan", "Klik \"Jalankan server\" di panel kanan.")
-                : Placeholder("Folder FreeLLMAPI belum diatur", "Buka Pengaturan di panel kanan dan pilih folder hasil clone FreeLLMAPI."),
+                ? Placeholder("Server belum running", "Klik \"Start server\" di panel kanan.")
+                : Placeholder("Folder FreeLLMAPI belum di-set", "Buka Settings di panel kanan dan pilih folder hasil clone FreeLLMAPI."),
         });
     }
 

@@ -30,10 +30,15 @@ export type LauncherState = {
   logVisible: boolean;
   busyTitle: string | null;
   crashCode: number | null;
+  // The Windows service (MainForm.Service.cs): installed, installable from this launcher, and
+  // why the installed one needs updating, if it does.
+  serviceInstalled: boolean;
+  serviceAvailable: boolean;
+  serviceOutdated: string | null;
 };
 
-// needsBuild: the page offers "Install & build"; restartSuggested: after saving settings.
-export type OpResult = { ok: boolean; error: string | null; needsBuild: boolean; restartSuggested: boolean; message: string | null };
+// needsBuild: the page offers "Install & build"; restartSuggested / serviceApply: after saving settings.
+export type OpResult = { ok: boolean; error: string | null; needsBuild: boolean; restartSuggested: boolean; message: string | null; serviceApply: boolean };
 export type Settings = { repoPath: string; nodePath: string; port: number; allowLan: boolean; autoStartServer: boolean; runAtLogin: boolean };
 export type NodeInfo = { found: boolean; path: string | null; version: string | null; supported: boolean };
 export type UpdateCheck = { ok: boolean; error: string | null; behind: number; commits: string[] };

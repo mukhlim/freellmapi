@@ -125,10 +125,18 @@ internal sealed class WebHost : IAsyncDisposable
             "stop" => form.StopServerAsync(),
             "restart" => form.RestartServerAsync(),
             "toggle" => form.ToggleServerAsync(),
-            _ => Task.FromResult(OpResult.Fail("Aksi tidak dikenal.")),
+            _ => Task.FromResult(OpResult.Fail("Unknown action.")),
         }));
 
-        api.MapPost("/maintenance/install-build", (InstallRequest request) => form.OnUi(() => form.StartInstallBuild(request.StartAfter)));
+        // Both ask for elevation and run as an operation; "install" also updates an installed service.
+        api.MapPost("/service/{action}", (string action) => form.OnUi(() => action switch
+        {
+            "install" => form.StartServiceInstall(),
+            "uninstall" => form.StartServiceUninstall(),
+            _ => OpResult.Fail("Unknown action."),
+        }));
+
+        api.MapPost("/maintenance/install-build",(InstallRequest request) => form.OnUi(() => form.StartInstallBuild(request.StartAfter)));
         api.MapPost("/update/check", () => form.OnUiAsync(form.CheckUpdateAsync));
         api.MapPost("/update/apply", () => form.OnUi(form.StartUpdate));
 
