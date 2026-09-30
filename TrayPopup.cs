@@ -12,7 +12,7 @@ namespace FreeLLMAPI.Launcher;
 /// </summary>
 internal sealed class TrayPopup : Form
 {
-    private static readonly Color Chrome = Color.FromArgb(0x11, 0x15, 0x1D); // The page's sunken surface.
+    private static readonly Color Chrome = Color.FromArgb(0x17, 0x1C, 0x26); // The page's canvas surface.
 
     private readonly WebView2 _view = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Chrome };
     private long _dismissedAt;

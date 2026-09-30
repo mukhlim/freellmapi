@@ -26,8 +26,8 @@
   --font-sans: 'Manrope Variable', system-ui, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
 
-  /* Surfaces: deep navy. canvas = the tray's card, sunken = the tray, code = the log and the control
-     panel (matches Theme.PanelBack). */
+  /* Surfaces: deep navy. canvas = the tray (matches TrayPopup.Chrome), sunken = the log's header,
+     code = the log, the control panel (matches Theme.PanelBack) and the tray's status card. */
   --color-canvas: #171c26;
   --color-surface: #1f2533;
   --color-sunken: #11151d;
@@ -73,7 +73,7 @@
     color-scheme: dark;
   }
   html[data-view='tray'] body {
-    background: var(--color-sunken);
+    background: var(--color-canvas);
   }
   html[data-view='controls'] body,
   html[data-view='log'] body {

@@ -82,8 +82,8 @@ export function Tray() {
   // An installed service keeps the server running after the launcher exits.
   const service = state?.serviceInstalled ?? false;
   return (
-    <div style={fit} className="flex flex-col overflow-hidden rounded-[8px] border-2 border-edge bg-sunken p-1.5">
-      <div className="rounded-[6px] border border-line bg-canvas px-3 pt-2.5 pb-3">
+    <div style={fit} className="flex flex-col overflow-hidden rounded-[8px] border-2 border-edge bg-canvas p-1.5">
+      <div className="rounded-[6px] border border-line bg-code px-3 pt-2.5 pb-3">
         <div className="flex items-center gap-2">
           <span className="flex-1 text-[13px] font-bold tracking-tight">FreeLLMAPI</span>
           <span className="font-mono text-[10.5px] text-fg-3">launcher {state?.version}</span>
