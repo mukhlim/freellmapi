@@ -22,8 +22,8 @@ internal static class Theme
     public static readonly Color Muted = Color.FromArgb(0xD5, 0xDC, 0xE8);
     public static readonly Color Error = Color.FromArgb(0xFF, 0x7B, 0x72);
     public static readonly Color Link = Color.FromArgb(0x9E, 0xCB, 0xFF);
-    /// <summary>Behind the control panel while it loads; matches the page's canvas (ui/src/styles.css).</summary>
-    public static readonly Color PanelBack = Color.FromArgb(0x17, 0x1C, 0x26);
+    /// <summary>Behind the control panel while it loads; black like the page and the log (ui/src/styles.css --color-code).</summary>
+    public static readonly Color PanelBack = Color.Black;
 
     // Held so the global palette registration lives as long as the app.
     private static KryptonManager? _manager;
