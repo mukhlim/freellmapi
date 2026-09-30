@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
@@ -66,6 +67,27 @@ internal sealed class TrayPopup : Form
         _view.Focus(); // Keyboard: arrows move between items, Escape closes.
     }
 
+    /// <summary>
+    /// The icon's top-left corner on screen, so the menu lines up with the icon's left edge
+    /// wherever it was clicked, and also when it was opened from the keyboard. The pointer when
+    /// the shell cannot say (the icon sits in the closed overflow area, or the WinForms fields
+    /// read here were renamed).
+    /// </summary>
+    public static Point AnchorOf(NotifyIcon icon)
+    {
+        if (IconWindow?.GetValue(icon) is NativeWindow { Handle: var window } && window != IntPtr.Zero
+            && IconId?.GetValue(icon) is uint id)
+        {
+            var identifier = new NotifyIconIdentifier { Size = Marshal.SizeOf<NotifyIconIdentifier>(), Window = window, Id = id };
+            if (Shell_NotifyIconGetRect(ref identifier, out var rect) == 0) return new Point(rect.Left, rect.Top);
+        }
+        return Cursor.Position;
+    }
+
+    // NotifyIcon keeps the window and id it registered with the shell private.
+    private static readonly FieldInfo? IconWindow = typeof(NotifyIcon).GetField("_window", BindingFlags.NonPublic | BindingFlags.Instance);
+    private static readonly FieldInfo? IconId = typeof(NotifyIcon).GetField("_id", BindingFlags.NonPublic | BindingFlags.Instance);
+
     public void Dismiss()
     {
         if (!Visible) return;
@@ -74,14 +96,14 @@ internal sealed class TrayPopup : Form
     }
 
     /// <summary>
-    /// Above the click, opening to its right when that fits and to its left otherwise, kept
-    /// inside the monitor's working area — the part the taskbar does not cover, whichever edge
-    /// the taskbar is on.
+    /// Above the anchor (AnchorOf), left edge on it, opening to the right; when that would pass
+    /// the right edge it slides left only as far as needed, so the space to the right is used up
+    /// first. Kept inside the monitor's working area — the part the taskbar does not cover,
+    /// whichever edge it is on.
     /// </summary>
     private static Rectangle Placement(Point anchor, Size size, Rectangle area, int gap)
     {
-        int x = anchor.X + size.Width + gap <= area.Right ? anchor.X : anchor.X - size.Width;
-        x = Math.Clamp(x, area.Left + gap, Math.Max(area.Left + gap, area.Right - size.Width - gap));
+        int x = Math.Clamp(anchor.X, area.Left + gap, Math.Max(area.Left + gap, area.Right - size.Width - gap));
         int y = Math.Clamp(anchor.Y - size.Height - gap, area.Top + gap, Math.Max(area.Top + gap, area.Bottom - size.Height - gap));
         return new Rectangle(new Point(x, y), size);
     }
@@ -124,4 +146,22 @@ internal sealed class TrayPopup : Form
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NotifyIconIdentifier
+    {
+        public int Size;
+        public IntPtr Window;
+        public uint Id;
+        public Guid Item;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct IconRect
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [DllImport("shell32.dll")]
+    private static extern int Shell_NotifyIconGetRect(ref NotifyIconIdentifier identifier, out IconRect rect);
 }

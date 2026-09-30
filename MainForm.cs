@@ -110,7 +110,7 @@ internal sealed partial class MainForm : KryptonForm
         _tray.Visible = true;
         _tray.MouseClick += async (_, _) =>
         {
-            try { await _trayPopup.ToggleAsync(Cursor.Position); }
+            try { await _trayPopup.ToggleAsync(TrayPopup.AnchorOf(_tray)); }
             catch (Exception error) when (error is COMException or InvalidOperationException) { Log("Tray menu: " + error.Message); }
         };
 
