@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace FreeLLMAPI.Launcher;
@@ -156,7 +157,7 @@ internal sealed partial class MainForm
     internal OpResult StartInstallBuild(bool startAfter) => StartOperation("Install & build", async () =>
     {
         bool wasRunning = ServerRunning;
-        var result = await RunCommandsAsync("npm ci", "npm run build");
+        var result = await InstallAndBuildAsync(install: true);
         if (!result.Ok) return result;
         if (wasRunning || startAfter)
         {
@@ -205,10 +206,12 @@ internal sealed partial class MainForm
         var pull = await RunCommandsAsync("git pull --ff-only");
         if (!pull.Ok) return pull;
 
-        // Reinstall only when the lockfile moved; always rebuild.
+        // Always rebuild. npm ci wipes node_modules first, so it only runs when the lockfile
+        // moved; Bun's install is incremental (~0.2 s when nothing changed), so it always runs.
         bool lockChanged = FileHash(Path.Combine(repo, "package-lock.json")) != lockBefore;
-        if (!lockChanged) Log("Dependencies tidak berubah, skip npm ci.");
-        var build = lockChanged ? await RunCommandsAsync("npm ci", "npm run build") : await RunCommandsAsync("npm run build");
+        bool install = lockChanged || Locator.FindBun() != null;
+        if (!install) Log("Dependencies tidak berubah, skip npm ci.");
+        var build = await InstallAndBuildAsync(install);
         if (!build.Ok) return build;
         if (wasRunning)
         {
@@ -225,11 +228,180 @@ internal sealed partial class MainForm
         if (!stop.Ok) return stop;
         foreach (var command in commands)
         {
-            Log("$ " + command);
-            int code = await _server.RunCommandAsync(_settings.RepoPath, _nodePath, command);
-            if (code != 0) return OpResult.Fail($"\"{command}\" failed (exit code {code}). Cek log untuk detail.");
+            var result = await RunAsync(command);
+            if (!result.Ok) return result;
         }
         return OpResult.Success;
+    }
+
+    /// <summary>Runs one command in the repo; <paramref name="shown"/> is what the log calls it.</summary>
+    private async Task<OpResult> RunAsync(string command, string? shown = null, List<string>? capture = null)
+    {
+        shown ??= command;
+        Log("$ " + shown);
+        int code = await _server.RunCommandAsync(_settings.RepoPath, _nodePath, command, capture);
+        return code == 0 ? OpResult.Success : OpResult.Fail($"\"{shown}\" failed (exit code {code}). Cek log untuk detail.");
+    }
+
+    // ───────────────────────────── Dependencies & build ─────────────────────────────
+    // Bun when it is installed: its install is incremental (~0.2 s, ~20 s from scratch) where
+    // `npm ci` wipes node_modules and takes over a minute. Upstream stays an npm project, so its
+    // package-lock.json decides the versions either way.
+
+    private static readonly Regex UntrustedPackage = new(@"^\.?[\\/]node_modules[\\/](\S+) @", RegexOptions.Compiled);
+    private static readonly Regex WorkspaceBuild = new(@"^npm run build -w ([\w.-]+)$", RegexOptions.Compiled);
+    private const string NpmTreeMarker = ".package-lock.json"; // npm's record of the node_modules it laid out.
+
+    /// <summary>Stops the server, installs the dependencies when asked, then builds FreeLLMAPI.</summary>
+    private async Task<OpResult> InstallAndBuildAsync(bool install)
+    {
+        var stop = await StopServerCoreAsync();
+        if (!stop.Ok) return stop;
+        string? bun = Locator.FindBun();
+        if (bun == null) Log("Bun not found, pakai npm. Install Bun (bun.sh) supaya install & build jauh lebih cepat.");
+        if (install)
+        {
+            var installed = bun == null ? await RunAsync("npm ci") : await BunInstallAsync(bun);
+            if (!installed.Ok) return installed;
+        }
+        return await BuildAsync(bun);
+    }
+
+    /// <summary>
+    /// As close to `npm ci` as Bun gets: it migrates package-lock.json into a bun.lock that is
+    /// thrown away again (a stale one would win over the next upstream lockfile, and git must
+    /// not see it), --frozen-lockfile refuses a package.json that disagrees with the lockfile,
+    /// and the hoisted layout is npm's. Bun skips the install scripts of packages it doesn't
+    /// trust; npm runs those afterwards, under the same node.exe as the server, so native
+    /// addons are built for its ABI.
+    /// </summary>
+    private async Task<OpResult> BunInstallAsync(string bun)
+    {
+        string repo = _settings.RepoPath;
+        // Bun doesn't prune what npm hoisted differently, so a tree npm laid out starts over once.
+        if (File.Exists(Path.Combine(repo, "node_modules", NpmTreeMarker)))
+        {
+            Log("node_modules dibuat oleh npm, dikosongkan dulu supaya Bun install dari nol (sekali ini saja).");
+            try { await Task.Run(() => EmptyNodeModules(repo)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                return OpResult.Fail("Failed to delete node_modules: " + ex.Message);
+            }
+        }
+
+        DeleteBunLock(repo);
+        try
+        {
+            var installed = await RunAsync($"\"{bun}\" install --frozen-lockfile --linker hoisted", "bun install --frozen-lockfile --linker hoisted");
+            if (!installed.Ok) return installed;
+
+            var report = new List<string>();
+            var checkedScripts = await RunAsync($"\"{bun}\" pm untrusted", "bun pm untrusted", report);
+            if (!checkedScripts.Ok) return checkedScripts;
+            var blocked = report.Select(line => UntrustedPackage.Match(line))
+                .Where(m => m.Success)
+                .Select(m => m.Groups[1].Value.Replace('\\', '/'))
+                .Distinct()
+                .ToList();
+            if (blocked.Count == 0) return OpResult.Success;
+            Log($"Bun nge-block install script dari {string.Join(", ", blocked)}; di-run lewat npm.");
+            return await RunAsync("npm rebuild " + string.Join(' ', blocked));
+        }
+        finally
+        {
+            DeleteBunLock(repo);
+        }
+    }
+
+    /// <summary>
+    /// Upstream's build script runs the workspace builds one after another; while it is only
+    /// that, Bun runs them side by side (~11 s instead of ~20 s). Anything else runs as upstream
+    /// wrote it, through npm. Never `bun run build`: Bun rewrites the `npm run` calls inside a
+    /// script into `bun run`, which reads -w differently and runs the root build again, forever.
+    /// </summary>
+    private async Task<OpResult> BuildAsync(string? bun)
+    {
+        var workspaces = bun == null ? null : SequentialWorkspaceBuilds(_settings.RepoPath);
+        if (workspaces == null) return await RunAsync("npm run build");
+        string filters = string.Join(' ', workspaces.Select(w => "--filter ./" + w));
+        return await RunAsync($"\"{bun}\" run {filters} build", $"bun run {filters} build");
+    }
+
+    /// <summary>The workspace folders when the root build script is exactly "npm run build -w a &amp;&amp; …", else null.</summary>
+    private static List<string>? SequentialWorkspaceBuilds(string repo)
+    {
+        string? script;
+        try
+        {
+            using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(repo, "package.json")));
+            script = manifest.RootElement.TryGetProperty("scripts", out var scripts)
+                && scripts.TryGetProperty("build", out var build) && build.ValueKind == JsonValueKind.String
+                ? build.GetString() : null;
+        }
+        catch (Exception ex) when (ex is IOException or JsonException)
+        {
+            return null;
+        }
+        if (string.IsNullOrWhiteSpace(script)) return null;
+
+        var workspaces = new List<string>();
+        foreach (var step in script.Split("&&", StringSplitOptions.TrimEntries))
+        {
+            var match = WorkspaceBuild.Match(step);
+            if (!match.Success || !File.Exists(Path.Combine(repo, match.Groups[1].Value, "package.json"))) return null;
+            workspaces.Add(match.Groups[1].Value);
+        }
+        return workspaces;
+    }
+
+    /// <summary>
+    /// Empties node_modules in every workspace folder, then in the repo root. npm's marker file
+    /// goes last, so a wipe that fails half-way runs again next time.
+    /// </summary>
+    private static void EmptyNodeModules(string repo)
+    {
+        var dirs = new List<string>();
+        try
+        {
+            using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(repo, "package.json")));
+            if (manifest.RootElement.TryGetProperty("workspaces", out var workspaces) && workspaces.ValueKind == JsonValueKind.Array)
+            {
+                dirs.AddRange(workspaces.EnumerateArray()
+                    .Select(w => w.GetString())
+                    .Where(w => !string.IsNullOrEmpty(w) && !w.Contains('*'))
+                    .Select(w => Path.Combine(repo, w!, "node_modules")));
+            }
+        }
+        catch (JsonException) { /* The root's node_modules is the one that matters. */ }
+        dirs.Add(Path.Combine(repo, "node_modules"));
+
+        foreach (var dir in dirs.Where(Directory.Exists))
+            DeleteContents(new DirectoryInfo(dir));
+    }
+
+    /// <summary>
+    /// Deletes everything inside <paramref name="dir"/>. Links (npm's workspace junctions point
+    /// back into the repo) are unlinked, never followed. Not Directory.Delete(recursive): it
+    /// treats every junction as a volume mount point and fails with "The parameter is incorrect".
+    /// </summary>
+    private static void DeleteContents(DirectoryInfo dir)
+    {
+        foreach (var entry in dir.EnumerateFileSystemInfos().OrderBy(e => e.Name == NpmTreeMarker))
+        {
+            if (entry is DirectoryInfo sub && !entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                DeleteContents(sub);
+            else if (entry.Attributes.HasFlag(FileAttributes.ReadOnly))
+                entry.Attributes &= ~FileAttributes.ReadOnly;
+            entry.Delete();
+        }
+    }
+
+    /// <summary>Removes the bun.lock Bun migrates from package-lock.json, unless upstream ships no package-lock.json.</summary>
+    private static void DeleteBunLock(string repo)
+    {
+        string bunLock = Path.Combine(repo, "bun.lock");
+        if (File.Exists(bunLock) && File.Exists(Path.Combine(repo, "package-lock.json")))
+            File.Delete(bunLock);
     }
 
     private static string FileHash(string path)

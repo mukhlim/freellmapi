@@ -57,7 +57,7 @@ export function Controls() {
           kind: 'confirm',
           tone: 'question',
           title: 'Belum di-build',
-          text: 'FreeLLMAPI belum di-install atau di-build.\n\nRun "npm ci" dan "npm run build" sekarang? Butuh beberapa menit dan internet.',
+          text: 'FreeLLMAPI belum di-install atau di-build.\n\nInstall dependencies lalu build sekarang? Butuh internet.',
           confirm: 'Install & build',
           onConfirm: () => void run('build', () => post('/api/maintenance/install-build', { startAfter: true })),
         });
@@ -197,7 +197,7 @@ export function Controls() {
                     kind: 'confirm',
                     tone: 'question',
                     title: 'Install & build',
-                    text: 'Reinstall dependencies (npm ci) lalu rebuild (npm run build)?\n\nServer di-stop selama proses ini, lalu di-start lagi.',
+                    text: 'Install dependencies lalu rebuild FreeLLMAPI? Pakai Bun kalau ada, kalau tidak npm.\n\nServer di-stop selama proses ini, lalu di-start lagi.',
                     confirm: 'Start',
                     onConfirm: () => void run('build', () => post('/api/maintenance/install-build', { startAfter: false })),
                   })

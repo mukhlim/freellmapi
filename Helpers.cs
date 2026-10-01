@@ -6,7 +6,7 @@ using Microsoft.Win32;
 
 namespace FreeLLMAPI.Launcher;
 
-/// <summary>Finds the FreeLLMAPI checkout and the Node.js binary.</summary>
+/// <summary>Finds the FreeLLMAPI checkout and the Node.js and Bun binaries.</summary>
 internal static class Locator
 {
     public static bool IsRepo(string? dir) =>
@@ -44,6 +44,20 @@ internal static class Locator
             candidates = candidates.Append(Path.Combine(nvm, "node.exe"));
 
         return candidates.FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>bun.exe from PATH or Bun's own install folder; null when Bun isn't installed.</summary>
+    public static string? FindBun()
+    {
+        var pathDirs = (Environment.GetEnvironmentVariable("PATH") ?? "")
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+        // Bun's installer adds its folder to the user's PATH, which a launcher started earlier hasn't seen.
+        string bunHome = Environment.GetEnvironmentVariable("BUN_INSTALL") is { Length: > 0 } home
+            ? home
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".bun");
+        return pathDirs.Select(d => Path.Combine(d.Trim('"'), "bun.exe"))
+            .Append(Path.Combine(bunHome, "bin", "bun.exe"))
+            .FirstOrDefault(File.Exists);
     }
 
     /// <summary>Returns e.g. "22.23.2", or null if node could not be run.</summary>

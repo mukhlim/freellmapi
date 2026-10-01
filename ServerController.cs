@@ -4,7 +4,7 @@ using System.Text;
 namespace FreeLLMAPI.Launcher;
 
 /// <summary>
-/// Owns the node server process and the maintenance commands (git/npm). Every child is
+/// Owns the node server process and the maintenance commands (git/bun/npm). Every child is
 /// placed in a kill-on-close job object, so nothing is orphaned if the launcher dies.
 /// </summary>
 internal sealed class ServerController
@@ -139,7 +139,8 @@ internal sealed class ServerController
         psi.Environment["npm_config_fund"] = "false";
         psi.Environment["npm_config_audit"] = "false";
 
-        // Make a configured node.exe (and its npm) win over whatever is on PATH.
+        // Make a configured node.exe (and its npm) win over whatever is on PATH; Bun's install
+        // scripts and the workspace builds it runs find node the same way.
         if (!string.IsNullOrEmpty(nodePath) && Path.GetDirectoryName(nodePath) is { } nodeDir)
             psi.Environment["PATH"] = nodeDir + Path.PathSeparator + psi.Environment["PATH"];
         return psi;
