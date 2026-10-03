@@ -41,7 +41,6 @@ internal sealed partial class MainForm : KryptonForm
     private bool _dashboardReady;
     private bool _showingDashboard;
     private bool _exiting;
-    private bool _trayHintShown;
     private bool _logSized;
 
     // Content (left) | control panel (right), with a draggable splitter between them.
@@ -271,12 +270,6 @@ internal sealed partial class MainForm : KryptonForm
             // The X button keeps the server running in the tray.
             e.Cancel = true;
             Hide();
-            if (!_trayHintShown)
-            {
-                _trayHintShown = true;
-                _tray.ShowBalloonTip(3000, "FreeLLMAPI masih running",
-                    "Launcher ada di tray. Klik icon-nya untuk buka menu.", ToolTipIcon.Info);
-            }
             return;
         }
         base.OnFormClosing(e);
