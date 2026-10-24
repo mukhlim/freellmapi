@@ -9,7 +9,7 @@ internal sealed record LogEntry(DateTimeOffset Time, string Message);
 internal sealed record OperationDto(string Name, string State, string? Message);
 
 /// <summary>
-/// Fans events out to every open /api/events stream. Log lines are kept so a panel that
+/// Fans events out to every open live connection. Log lines are kept so a panel that
 /// (re)loads sees recent output. Thread-safe: the server's output arrives on pool threads.
 /// </summary>
 internal sealed class EventHub

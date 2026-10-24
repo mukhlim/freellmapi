@@ -24,6 +24,8 @@ internal static class Theme
     public static readonly Color Link = Color.FromArgb(0x9E, 0xCB, 0xFF);
     /// <summary>Behind the control panel while it loads; black like the page and the log (ui/src/styles.css --color-code).</summary>
     public static readonly Color PanelBack = Color.Black;
+    /// <summary>Main foreground colour of the web panels, also used for the title-bar pane icons.</summary>
+    public static readonly Color PanelText = Color.FromArgb(0xEE, 0xF1, 0xF6);
 
     // Held so the global palette registration lives as long as the app.
     private static KryptonManager? _manager;

@@ -2,7 +2,7 @@
 
 /*
   FreeLLMAPI launcher look: the shell's Sparkle Blue turned dark — deep navy surfaces, steel
-  edges, glossy buttons — with Manrope and JetBrains Mono. Controls have 8px corners and a
+  edges, flat buttons — with Manrope and JetBrains Mono. Inputs have 8px corners and a
   2px steel-navy edge that lightens on hover and focus; inputs are black with silver text.
 */
 @font-face {
@@ -98,38 +98,41 @@
 }
 
 @layer components {
-  /* Glossy Sparkle-style button: a bright upper half over a darker lower half, steel-navy edge. */
+  /* Solid action buttons with consistent heights and a light steel-navy border. */
   .btn {
+    --btn-back: #252d3b;
+    --btn-hover: #303b4e;
+    --btn-pressed: #1b2230;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 7px;
-    min-height: 32px;
+    height: 32px;
+    flex-shrink: 0;
     padding: 0 11px;
-    border: 2px solid var(--color-edge);
-    border-radius: 8px;
-    background-color: #2a3242;
-    background-image: linear-gradient(to bottom, rgb(255 255 255 / 0.2), rgb(255 255 255 / 0.06) 48%, rgb(0 0 0 / 0.22) 52%, rgb(255 255 255 / 0.05));
+    border: 1px solid var(--color-edge);
+    border-radius: 6px;
+    background: var(--btn-back);
+    box-shadow: none;
     color: #fff;
     font-size: 12.5px;
     font-weight: 600;
+    line-height: 1.2;
     white-space: nowrap;
     cursor: pointer;
     transition:
       background-color 150ms,
-      border-color 150ms,
-      box-shadow 150ms,
-      transform 80ms;
+      border-color 150ms;
+  }
+  .btn svg {
+    flex-shrink: 0;
   }
   .btn:enabled:hover {
     border-color: var(--color-edge-hover);
-    background-color: rgb(44 128 214 / 0.85);
-    box-shadow: inset 0 -7px 9px rgb(125 205 255 / 0.45);
+    background-color: var(--btn-hover);
   }
   .btn:enabled:active {
-    transform: scale(0.97);
-    background-color: rgb(22 74 150 / 0.95);
-    box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.5);
+    background-color: var(--btn-pressed);
   }
   .btn:focus-visible {
     outline: 2px solid var(--color-accent-2);
@@ -142,32 +145,62 @@
     background-color: #20252f;
   }
   .btn-sm {
-    min-height: 28px;
+    height: 28px;
     padding: 0 9px;
     font-size: 12px;
   }
   .btn-lg {
-    min-height: 40px;
+    height: 40px;
     font-size: 14px;
   }
   .btn-start {
-    background-color: #2e7d32;
-  }
-  .btn-start:enabled:hover {
-    background-color: #38963d;
-    box-shadow: inset 0 -7px 9px rgb(170 255 170 / 0.35);
+    --btn-back: #235c36;
+    --btn-hover: #2a7141;
+    --btn-pressed: #1c4b2b;
   }
   .btn-stop,
   .btn-danger {
-    background-color: #c62828;
-  }
-  .btn-stop:enabled:hover,
-  .btn-danger:enabled:hover {
-    background-color: #dc3a33;
-    box-shadow: inset 0 -7px 9px rgb(255 190 150 / 0.4);
+    --btn-back: #9f2c2c;
+    --btn-hover: #b43737;
+    --btn-pressed: #842525;
   }
   .btn-primary {
-    background-color: #2360c4;
+    --btn-back: #245a92;
+    --btn-hover: #2e70ae;
+    --btn-pressed: #1d4775;
+  }
+
+  .log-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    width: 76px;
+    height: 24px;
+    padding: 0 6px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--color-fg-2);
+    font-size: 11.5px;
+    line-height: 1;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .log-action:hover {
+    background: var(--color-hover);
+    color: var(--color-fg);
+  }
+  .log-action:focus-visible {
+    outline: 2px solid var(--color-accent-2);
+    outline-offset: 1px;
+  }
+  .log-action svg {
+    flex-shrink: 0;
+  }
+  .log-action-close {
+    width: 24px;
+    padding: 0;
   }
 
   .input {

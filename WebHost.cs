@@ -1,7 +1,8 @@
 using System.Net;
-using System.Net.ServerSentEvents;
+using System.Net.WebSockets;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -22,9 +23,11 @@ namespace FreeLLMAPI.Launcher;
 /// </summary>
 internal sealed class WebHost : IAsyncDisposable
 {
-    private const string ContentSecurityPolicy =
+    private static string Csp(string host) =>
         "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self' data:; img-src 'self' data:; " +
-        "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+        $"connect-src 'self' ws://{host}; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+    private string _csp = Csp("127.0.0.1");
 
     private static readonly FileExtensionContentTypeProvider ContentTypes = new();
 
@@ -55,6 +58,7 @@ internal sealed class WebHost : IAsyncDisposable
         _app = builder.Build();
         _app.Use(GuardAsync);
         _app.Use(ErrorsAsync);
+        _app.UseWebSockets(new WebSocketOptions { KeepAliveInterval = TimeSpan.FromSeconds(30) });
         MapApi();
         _app.MapGet("/{**path}", Asset);
     }
@@ -74,6 +78,7 @@ internal sealed class WebHost : IAsyncDisposable
         int port = new Uri(_app.Urls.Single()).Port;
         Host = "127.0.0.1:" + port;
         CookieName = "freellmapi_launcher_" + port;
+        _csp = Csp(Host);
     }
 
     public bool Owns(string uri) => Host != "" && uri.StartsWith(Origin + "/", StringComparison.Ordinal);
@@ -116,8 +121,8 @@ internal sealed class WebHost : IAsyncDisposable
         var api = _app.MapGroup("/api");
 
         api.MapGet("/state", () => form.OnUi(form.BuildState));
-        api.MapGet("/events", (CancellationToken aborted) =>
-            TypedResults.ServerSentEvents(_events.Subscribe(form.InitialEvents, aborted)));
+        // WebSockets leave HTTP connections free for actions across all six panel pages.
+        api.Map("/live", LiveAsync);
 
         api.MapPost("/server/{action}", (string action) => form.OnUiAsync(() => action switch
         {
@@ -175,7 +180,7 @@ internal sealed class WebHost : IAsyncDisposable
     {
         var request = context.Request;
         var headers = context.Response.Headers;
-        headers.ContentSecurityPolicy = ContentSecurityPolicy;
+        headers.ContentSecurityPolicy = _csp;
         headers.XContentTypeOptions = "nosniff";
         headers.XFrameOptions = "DENY";
         headers["Referrer-Policy"] = "no-referrer";
@@ -209,10 +214,70 @@ internal sealed class WebHost : IAsyncDisposable
         string? site = request.Headers["Sec-Fetch-Site"];
         string? origin = request.Headers.Origin;
         bool read = HttpMethods.IsGet(request.Method) || HttpMethods.IsHead(request.Method);
+        // Browser WebSocket handshakes carry Origin; Sec-Fetch-Site for ws: varies by browser.
+        if (read && string.Equals(request.Headers.Upgrade, "websocket", StringComparison.OrdinalIgnoreCase))
+            return string.Equals(origin, Origin, StringComparison.Ordinal);
         if (site is not (null or "" or "same-origin" or "none") || site == "none" && !read) return false;
         if (!string.IsNullOrEmpty(origin)) return string.Equals(origin, Origin, StringComparison.Ordinal);
         return read;
     }
+
+    private async Task LiveAsync(HttpContext context)
+    {
+        if (!context.WebSockets.IsWebSocketRequest)
+        {
+            context.Response.StatusCode = StatusCodes.Status400BadRequest;
+            return;
+        }
+        using var socket = await context.WebSockets.AcceptWebSocketAsync();
+        using var gone = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+        var watching = WatchCloseAsync(socket, gone);
+        try
+        {
+            await foreach (var item in _events.Subscribe(_form.InitialEvents, gone.Token))
+            {
+                byte[] message = JsonSerializer.SerializeToUtf8Bytes(new LiveMessage(item.EventType, item.Data), JsonSerializerOptions.Web);
+                await socket.SendAsync(message, WebSocketMessageType.Text, endOfMessage: true, gone.Token);
+            }
+            if (socket.State == WebSocketState.Open)
+                await socket.CloseOutputAsync(WebSocketCloseStatus.EndpointUnavailable, "closing", CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or WebSocketException)
+        {
+            // The page disconnected.
+        }
+        finally
+        {
+            await gone.CancelAsync();
+        }
+        await watching;
+    }
+
+    // The client sends no messages; receiving lets us notice it closing or disappearing.
+    private static async Task WatchCloseAsync(WebSocket socket, CancellationTokenSource gone)
+    {
+        byte[] buffer = new byte[256];
+        try
+        {
+            while (!gone.IsCancellationRequested)
+            {
+                var result = await socket.ReceiveAsync(buffer, gone.Token);
+                if (result.MessageType != WebSocketMessageType.Close) continue;
+                await socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+                break;
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or WebSocketException)
+        {
+            // Closed or aborted.
+        }
+        finally
+        {
+            await gone.CancelAsync();
+        }
+    }
+
+    private sealed record LiveMessage(string Type, object Data);
 
     private static async Task ErrorsAsync(HttpContext context, RequestDelegate next)
     {
@@ -233,7 +298,7 @@ internal sealed class WebHost : IAsyncDisposable
         if (path.StartsWith("api/", StringComparison.Ordinal)) return Results.NotFound();
         if (_assets.TryGetValue(path, out var file))
             return Results.Bytes(file, ContentTypes.TryGetContentType(path, out var type) ? type : "application/octet-stream");
-        // Panel routes (/controls, /log, /tray) have no extension; a missing file is a real 404.
+        // Panel routes (/controls/<tab>, /log/<page>, /tray) have no extension; a missing file is a real 404.
         return !Path.HasExtension(path) && _assets.TryGetValue("index.html", out var index)
             ? Results.Bytes(index, "text/html")
             : Results.NotFound();

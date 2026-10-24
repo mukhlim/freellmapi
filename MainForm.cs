@@ -60,6 +60,14 @@ internal sealed partial class MainForm : KryptonForm
     private readonly WebView2 _controlsView = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Theme.PanelBack };
     private readonly KryptonLabel _webFallback = new() { Dock = DockStyle.Fill, AutoSize = false, Visible = false };
 
+    // Title-bar pane toggles, as in NineRouterOS: filled while shown, outline while hidden.
+    private readonly ButtonSpecAny _panelButton = new() { Edge = PaletteRelativeEdgeAlign.Far, UniqueName = "panel" };
+    private readonly ButtonSpecAny _logButton = new() { Edge = PaletteRelativeEdgeAlign.Far, UniqueName = "log" };
+    private Bitmap? _panelShownIcon;
+    private Bitmap? _panelHiddenIcon;
+    private Bitmap? _logShownIcon;
+    private Bitmap? _logHiddenIcon;
+
     // Status bar: state (coloured dot + title), detail, and where/what the server runs on.
     private readonly KryptonStatusStrip _statusBar = new();
     private readonly ToolStripStatusLabel _statusText = new()
@@ -89,14 +97,14 @@ internal sealed partial class MainForm : KryptonForm
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1280, 800);
         MinimumSize = new Size(900, 600);
+        BuildTitleBarButtons();
 
         _webFallback.StateCommon.ShortText.TextH = PaletteRelativeAlign.Center;
         _webFallback.StateCommon.ShortText.TextV = PaletteRelativeAlign.Center;
         _contentSplit.Panel1.Controls.Add(_dashboard);
         _contentSplit.Panel1.Controls.Add(_webFallback);
-        _contentSplit.Panel2.Controls.Add(_logView);
         _mainSplit.Panel1.Controls.Add(_contentSplit);
-        _mainSplit.Panel2.Controls.Add(_controlsView);
+        BuildPanelPages();
         Controls.Add(_mainSplit);
         BuildStatusBar();
         Controls.Add(_statusBar);
@@ -125,9 +133,8 @@ internal sealed partial class MainForm : KryptonForm
         // Sizes are only real once the form is laid out; the right panel keeps its width on resize.
         _mainSplit.Panel2MinSize = LogicalToDeviceUnits(300);
         _mainSplit.Panel1MinSize = LogicalToDeviceUnits(360);
-        int maxPanel = _mainSplit.Width - _mainSplit.Panel1MinSize - _mainSplit.SplitterWidth;
-        int panel = Math.Clamp(LogicalToDeviceUnits(_ui.PanelWidth ?? 360), _mainSplit.Panel2MinSize, Math.Max(_mainSplit.Panel2MinSize, maxPanel));
-        _mainSplit.SplitterDistance = _mainSplit.Width - panel - _mainSplit.SplitterWidth;
+        ApplyPanelWidth();
+        UpdatePaneButtons();
 
         // Remember where the user drags the splitters — only a drag (SplitterMoving first), not a
         // move forced by shrinking the window below the panes' minimum sizes.
@@ -149,6 +156,71 @@ internal sealed partial class MainForm : KryptonForm
     }
 
     private int ToLogical(int deviceUnits) => (int)Math.Round(deviceUnits * 96.0 / DeviceDpi);
+
+    private void BuildTitleBarButtons()
+    {
+        AllowButtonSpecToolTips = true;
+        _panelButton.Click += (_, _) => ShowPanel(_mainSplit.Panel2Collapsed);
+        _logButton.Click += (_, _) => ShowLog(_contentSplit.Panel2Collapsed);
+        ButtonSpecs.AddRange([_logButton, _panelButton]);
+    }
+
+    private void ApplyPanelWidth()
+    {
+        int maxPanel = _mainSplit.Width - _mainSplit.Panel1MinSize - _mainSplit.SplitterWidth;
+        int panel = Math.Clamp(LogicalToDeviceUnits(_ui.PanelWidth ?? 360), _mainSplit.Panel2MinSize, Math.Max(_mainSplit.Panel2MinSize, maxPanel));
+        _mainSplit.SplitterDistance = _mainSplit.Width - panel - _mainSplit.SplitterWidth;
+    }
+
+    private void ShowPanel(bool shown)
+    {
+        if (shown && _mainSplit.Panel2Collapsed)
+        {
+            _mainSplit.Panel2Collapsed = false;
+            ApplyPanelWidth(); // The window may have changed size while the panel was hidden.
+        }
+        else if (!shown) _mainSplit.Panel2Collapsed = true;
+        UpdatePaneButtons();
+    }
+
+    private void UpdatePaneButtons()
+    {
+        _panelShownIcon ??= PaneIcon(filled: true, bottom: false);
+        _panelHiddenIcon ??= PaneIcon(filled: false, bottom: false);
+        _logShownIcon ??= PaneIcon(filled: true, bottom: true);
+        _logHiddenIcon ??= PaneIcon(filled: false, bottom: true);
+        _panelButton.Image = _mainSplit.Panel2Collapsed ? _panelHiddenIcon : _panelShownIcon;
+        _panelButton.ToolTipTitle = _mainSplit.Panel2Collapsed ? "Show the control panel" : "Hide the control panel";
+        _logButton.Image = _contentSplit.Panel2Collapsed ? _logHiddenIcon : _logShownIcon;
+        _logButton.ToolTipTitle = _contentSplit.Panel2Collapsed ? "Show the log panel" : "Hide the log panel";
+    }
+
+    /// <summary>A window outline with its right or bottom pane marked off, filled while that pane shows.</summary>
+    private Bitmap PaneIcon(bool filled, bool bottom)
+    {
+        int size = LogicalToDeviceUnits(16);
+        var bitmap = new Bitmap(size, size);
+        using var g = Graphics.FromImage(bitmap);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        float stroke = Math.Max(1f, size / 12f);
+        var frame = new RectangleF(size * 0.08f, size * 0.2f, size * 0.84f, size * 0.6f);
+        using var brush = new SolidBrush(Theme.PanelText);
+        using var pen = new Pen(Theme.PanelText, stroke);
+        if (bottom)
+        {
+            float split = frame.Bottom - frame.Height * 0.38f;
+            if (filled) g.FillRectangle(brush, frame.Left, split, frame.Width, frame.Bottom - split);
+            g.DrawLine(pen, frame.Left, split, frame.Right, split);
+        }
+        else
+        {
+            float split = frame.Right - frame.Width * 0.38f;
+            if (filled) g.FillRectangle(brush, split, frame.Top, frame.Right - split, frame.Height);
+            g.DrawLine(pen, split, frame.Top, split, frame.Bottom);
+        }
+        g.DrawRectangle(pen, frame.X, frame.Y, frame.Width, frame.Height);
+        return bitmap;
+    }
 
     private void BuildStatusBar()
     {
@@ -227,9 +299,12 @@ internal sealed partial class MainForm : KryptonForm
     {
         if (_panelsStarted || _webEnv == null) return;
         _panelsStarted = true;
-        await InitPanelAsync(_controlsView, "/controls");
-        await InitPanelAsync(_logView, "/log");
+        await InitPanelAsync(_controlsView, "/controls/server");
+        await InitPanelAsync(_logView, "/log/process");
         await InitDashboardAsync();
+        // A tab may have been selected while the initial panes were loading.
+        await InitSelectedControlsAsync();
+        await InitSelectedLogAsync();
     }
 
     private async Task InitPanelAsync(WebView2 view, string route)
@@ -280,6 +355,12 @@ internal sealed partial class MainForm : KryptonForm
         _tray.Visible = false;
         _tray.Dispose();
         _trayPopup.Dispose();
+        _panelButton.Image = null;
+        _logButton.Image = null;
+        _panelShownIcon?.Dispose();
+        _panelHiddenIcon?.Dispose();
+        _logShownIcon?.Dispose();
+        _logHiddenIcon?.Dispose();
         base.OnFormClosed(e);
     }
 
@@ -334,7 +415,7 @@ internal sealed partial class MainForm : KryptonForm
     internal IEnumerable<SseItem<object>> InitialEvents()
     {
         if (Volatile.Read(ref _published) is { } state) yield return new SseItem<object>(state, "state");
-        if (Volatile.Read(ref _operation) is { } running) yield return new SseItem<object>(new OperationDto(running, "started", null), "operation");
+        if (Volatile.Read(ref _lastOperation) is { } operation) yield return new SseItem<object>(operation, "operation");
     }
 
     internal OpResult WindowCommand(string command)
@@ -373,6 +454,7 @@ internal sealed partial class MainForm : KryptonForm
     {
         _contentSplit.Panel2Collapsed = !visible;
         _logVisible = visible;
+        UpdatePaneButtons();
         if (visible && !_logSized)
         {
             _logSized = true;

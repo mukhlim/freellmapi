@@ -16,6 +16,7 @@ internal sealed partial class MainForm
     private readonly ServerController _server = new();
     private LauncherSettings _settings = LauncherSettings.Load();
     private string? _operation;   // The running maintenance job, if any; one at a time.
+    private OperationDto? _lastOperation; // Replayed after a live connection reconnects.
     private StateDto? _published; // Last state sent to the panels; read by new streams off the UI thread.
     private bool _pinging;
     private int? _crashCode;
@@ -138,7 +139,8 @@ internal sealed partial class MainForm
         if (!Locator.IsRepo(_settings.RepoPath)) return OpResult.Fail("Folder FreeLLMAPI belum di-set.");
 
         _operation = name;
-        _events.Publish("operation", new OperationDto(name, "started", null));
+        PublishOperation(new OperationDto(name, "started", null));
+        _logNavigator.SelectedPage = _processPage;
         ShowLog(true);
         _ = RefreshStateAsync();
         BeginInvoke(async () =>
@@ -148,10 +150,16 @@ internal sealed partial class MainForm
             catch (Exception ex) { result = OpResult.Fail(ex.Message); }
             _operation = null;
             if (!result.Ok) Log("Failed: " + result.Error);
-            _events.Publish("operation", new OperationDto(name, result.Ok ? "succeeded" : "failed", result.Ok ? result.Message : result.Error));
+            PublishOperation(new OperationDto(name, result.Ok ? "succeeded" : "failed", result.Ok ? result.Message : result.Error));
             await RefreshStateAsync();
         });
         return OpResult.Success;
+    }
+
+    private void PublishOperation(OperationDto operation)
+    {
+        Volatile.Write(ref _lastOperation, operation);
+        _events.Publish("operation", operation);
     }
 
     internal OpResult StartInstallBuild(bool startAfter) => StartOperation("Install & build", async () =>

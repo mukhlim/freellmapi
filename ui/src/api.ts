@@ -69,14 +69,16 @@ export const get = <T>(path: string) => request<T>('GET', path);
 export const post = <T = OpResult>(path: string, body: unknown = {}) => request<T>('POST', path, body);
 export const put = <T = OpResult>(path: string, body: unknown) => request<T>('PUT', path, body);
 
-// ── Live events: one EventSource per page, shared by every hook. ──
+// WebSockets do not occupy the browser's six HTTP connections shared by all panel pages.
 
 type Store = { state: LauncherState | null; operation: Operation | null; connected: boolean; lines: LogLine[] };
 
 const maxLines = 3000;
 let store: Store = { state: null, operation: null, connected: false, lines: [] };
 const listeners = new Set<() => void>();
-let source: EventSource | null = null;
+let socket: WebSocket | null = null;
+let retry = 0;
+let retryTimer = 0;
 let seq = 0;
 let pending: LogLine[] = [];
 let frame = 0;
@@ -94,31 +96,64 @@ function flushLines() {
   update({ lines: lines.length > maxLines ? lines.slice(-maxLines) : lines });
 }
 
+type LiveMessage = { type: string; data: unknown };
+
+function handle({ type, data }: LiveMessage) {
+  switch (type) {
+    case 'state': update({ state: data as LauncherState }); break;
+    case 'operation': update({ operation: data as Operation }); break;
+    case 'log':
+      pending.push({ ...(data as LogEntry), seq: seq++ });
+      frame ||= requestAnimationFrame(flushLines);
+      break;
+    case 'log-clear':
+      pending = [];
+      update({ lines: [] });
+      break;
+  }
+}
+
 function connect() {
-  if (source) return;
-  source = new EventSource('/api/events');
-  // On every (re)connect the host replays its log backlog, so start from empty.
-  source.onopen = () => {
+  if (socket || retryTimer) return;
+  const ws = new WebSocket(`ws://${location.host}/api/live`);
+  socket = ws;
+  ws.onopen = () => {
+    retry = 0;
     pending = [];
     update({ connected: true, lines: [] });
   };
-  source.onerror = () => update({ connected: false }); // EventSource reconnects on its own.
-  source.addEventListener('state', event => update({ state: JSON.parse(event.data) }));
-  source.addEventListener('operation', event => update({ operation: JSON.parse(event.data) }));
-  source.addEventListener('log', event => {
-    pending.push({ ...(JSON.parse(event.data) as LogEntry), seq: seq++ });
-    frame ||= requestAnimationFrame(flushLines);
-  });
-  source.addEventListener('log-clear', () => {
-    pending = [];
-    update({ lines: [] });
-  });
+  ws.onmessage = event => {
+    try { handle(JSON.parse(event.data as string) as LiveMessage); }
+    catch { /* Ignore malformed messages. */ }
+  };
+  ws.onclose = () => {
+    if (socket !== ws) return;
+    socket = null;
+    update({ connected: false });
+    retryTimer = window.setTimeout(() => {
+      retryTimer = 0;
+      if (listeners.size > 0) connect();
+    }, Math.min(5000, 400 * 2 ** retry++));
+  };
+}
+
+function disconnect() {
+  window.clearTimeout(retryTimer);
+  retryTimer = 0;
+  const ws = socket;
+  socket = null;
+  ws?.close();
+  update({ connected: false });
 }
 
 function subscribe(listener: () => void) {
-  connect();
   listeners.add(listener);
-  return () => void listeners.delete(listener);
+  connect();
+  return () => {
+    listeners.delete(listener);
+    // Allow React remounts without closing the socket. Hidden tabs retain operation results.
+    setTimeout(() => { if (listeners.size === 0) disconnect(); }, 1000);
+  };
 }
 
 export function useLauncher<T>(select: (store: Store) => T): T {

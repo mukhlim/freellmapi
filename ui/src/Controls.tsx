@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   Download,
   ExternalLink,
@@ -31,27 +31,42 @@ type Dialog =
   | { kind: 'confirm'; tone?: Tone; title: string; text: ReactNode; confirm: string; danger?: boolean; onConfirm(): void }
   | { kind: 'settings' };
 
-// The right-hand panel: server control, what to paste into apps, dashboard, maintenance and the rest.
-// Every action goes through WebHost.cs; the server's state arrives over /api/events.
-export function Controls() {
+export type ControlsTab = 'server' | 'freellmapi' | 'launcher';
+
+// Each native tab is its own WebView2. Live state is shared through /api/live.
+export function Controls({ tab }: { tab: ControlsTab }) {
   const state = useLauncher(store => store.state);
   const operation = useLauncher(store => store.operation);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  const [serviceResult, setServiceResult] = useState<{ ok: boolean; message: string } | null>(null);
 
   const close = useCallback(() => setDialog(null), []);
   const fail = (text: string, title = 'Failed') => setDialog({ kind: 'message', tone: 'error', title, text });
 
-  // A long job (install & build, update) reports its end as an "operation" event.
+  // Every tab hears completion events; only the tab that started a job shows its result.
+  const startedHere = useRef(false);
   useEffect(() => {
-    if (operation?.state === 'failed') setDialog({ kind: 'message', tone: 'error', title: `${operation.name} failed`, text: operation.message ?? 'Cek log untuk detail.' });
-    if (operation?.state === 'succeeded' && operation.message) setDialog({ kind: 'message', tone: 'info', title: `${operation.name} selesai`, text: operation.message });
+    if (!startedHere.current || !operation || operation.state === 'started') return;
+    const ok = operation.state === 'succeeded';
+    const isService = operation.name.toLowerCase().includes('service');
+    const message = operation.message ?? (ok ? 'Pekerjaan selesai.' : 'Cek tab Process untuk detail.');
+    if (isService) setServiceResult({ ok, message });
+    if (!ok || operation.message || isService) {
+      setDialog({ kind: 'message', tone: ok ? 'info' : 'error', title: `${operation.name} ${ok ? 'selesai' : 'failed'}`, text: message });
+    }
+    startedHere.current = false;
   }, [operation]);
 
   const run = async (key: string, call: () => Promise<OpResult>) => {
+    const longJob = key === 'build' || key === 'update' || key === 'service';
+    if (longJob) startedHere.current = true;
+    if (key === 'service') setServiceResult(null);
     setPending(key);
     try {
       const result = await call();
+      if (longJob && !result.ok) startedHere.current = false;
+      if (key === 'service' && !result.ok) setServiceResult({ ok: false, message: result.error ?? 'Perubahan service gagal.' });
       if (result.needsBuild) {
         setDialog({
           kind: 'confirm',
@@ -68,6 +83,8 @@ export function Controls() {
       }
       return result;
     } catch (error) {
+      if (longJob) startedHere.current = false;
+      if (key === 'service') setServiceResult({ ok: false, message: (error as Error).message });
       fail((error as Error).message);
     } finally {
       setPending(null);
@@ -112,6 +129,11 @@ export function Controls() {
   const busy = pending !== null || state?.state === 'busy';
   const running = state?.running ?? false;
   const service = state?.serviceInstalled ?? false;
+  const serviceProgress = pending === 'service'
+    ? 'Mengirim permintaan perubahan service…'
+    : state?.busyTitle?.toLowerCase().includes('service')
+      ? `${state.busyTitle} sedang berjalan. Setujui prompt izin administrator (UAC) jika muncul, lalu tunggu hasilnya.`
+      : null;
 
   // Install and update are the same elevated setup (Service/Setup.cs), reported as an operation.
   const installService = () => void run('service', () => post('/api/service/install'));
@@ -146,33 +168,10 @@ export function Controls() {
     <div className="relative flex h-full flex-col">
       <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3.5 pt-3 pb-3">
         <AccordionScope>
-          <Section
-            title="Server"
-            icon={Server}
-            pinned
-            summary={
-              <>
-                <Dot state={state?.state} />
-                {state?.title}
-              </>
-            }
-          >
-            <Button
-              size="lg"
-              variant={running ? 'stop' : 'start'}
-              icon={running ? Square : Play}
-              disabled={!state?.canToggle || busy}
-              onClick={() => void run('toggle', () => post('/api/server/toggle'))}
-            >
-              {running ? 'Stop server' : 'Start server'}
-            </Button>
-            <Button icon={RotateCw} disabled={!state?.canRestart || busy} onClick={() => void run('restart', () => post('/api/server/restart'))}>
-              Restart
-            </Button>
-          </Section>
+          {tab === 'server' && <ConnectionSections />}
 
-          <ConnectionSections />
-
+          {tab === 'freellmapi' && (
+            <>
           <Section title="Dashboard" icon={LayoutDashboard}>
             <div className="grid grid-cols-2 gap-2">
               <Button icon={RefreshCw} disabled={!state?.canReload} onClick={() => void run('reload', () => post('/api/dashboard/reload'))}>
@@ -208,6 +207,21 @@ export function Controls() {
             </div>
           </Section>
 
+          <Section title="Files" icon={FolderOpen}>
+            <div className="grid grid-cols-2 gap-2">
+              <Button icon={FolderOpen} onClick={() => void run('folder', () => post('/api/open/folder'))}>
+                Folder
+              </Button>
+              <Button icon={FileCog} onClick={() => void run('env', () => post('/api/open/env'))}>
+                Edit .env
+              </Button>
+            </div>
+          </Section>
+            </>
+          )}
+
+          {tab === 'launcher' && (
+            <>
           <Section
             title="Service"
             icon={ServerCog}
@@ -221,6 +235,12 @@ export function Controls() {
               )
             }
           >
+            {serviceProgress && <p role="status" className="text-[12px] leading-relaxed text-accent-2">{serviceProgress}</p>}
+            {serviceResult && (
+              <p role={serviceResult.ok ? 'status' : 'alert'} className={`text-[12px] leading-relaxed ${serviceResult.ok ? 'text-good' : 'text-bad'}`}>
+                {serviceResult.message}
+              </p>
+            )}
             {service ? (
               <>
                 <p className="text-[12px] leading-relaxed text-fg-2">
@@ -269,16 +289,40 @@ export function Controls() {
               <Button icon={Settings2} onClick={() => setDialog({ kind: 'settings' })}>
                 Settings
               </Button>
-              <Button icon={FolderOpen} onClick={() => void run('folder', () => post('/api/open/folder'))}>
-                Folder
-              </Button>
-              <Button icon={FileCog} onClick={() => void run('env', () => post('/api/open/env'))}>
-                Edit .env
-              </Button>
             </div>
           </Section>
+            </>
+          )}
         </AccordionScope>
       </div>
+
+      {tab === 'server' && (
+        <div className="shrink-0 border-t border-line px-3.5 pt-2.5 pb-3">
+          <Section
+            title="Server"
+            icon={Server}
+            pinned
+            summary={
+              <>
+                <Dot state={state?.state} />
+                {state?.title}
+              </>
+            }
+          >
+            <Button
+              variant={running ? 'stop' : 'start'}
+              icon={running ? Square : Play}
+              disabled={!state?.canToggle || busy}
+              onClick={() => void run('toggle', () => post('/api/server/toggle'))}
+            >
+              {running ? 'Stop server' : 'Start server'}
+            </Button>
+            <Button icon={RotateCw} disabled={!state?.canRestart || busy} onClick={() => void run('restart', () => post('/api/server/restart'))}>
+              Restart
+            </Button>
+          </Section>
+        </div>
+      )}
 
       {/* Exiting lives in the tray menu; the window's X only hides it there. */}
       <div className="flex items-center justify-center gap-1.5 border-t border-line py-2 font-mono text-[10px] text-fg-3">
