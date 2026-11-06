@@ -95,7 +95,17 @@ internal static class FreeLlmDatabase
     /// its settings table (db/index.ts getUnifiedApiKey), so it is read fresh each time and
     /// a key regenerated in the dashboard shows up at once.
     /// </summary>
-    public static string? ReadUnifiedKey(string repo)
+    public static string? ReadUnifiedKey(string repo) =>
+        Scalar(repo, "SELECT value FROM settings WHERE key = 'unified_api_key'");
+
+    /// <summary>
+    /// The dashboard account's email (FreeLLMAPI has one account), or null before the first
+    /// sign-up. <see cref="DashboardLoginGuard"/> fills the Sign in form with it.
+    /// </summary>
+    public static string? ReadAccountEmail(string repo) =>
+        Scalar(repo, "SELECT email FROM users ORDER BY id LIMIT 1");
+
+    private static string? Scalar(string repo, string sql)
     {
         string path = EnvFile.DatabasePath(repo);
         if (!File.Exists(path)) return null;
@@ -108,7 +118,7 @@ internal static class FreeLlmDatabase
         using var db = new SqliteConnection(connection.ToString());
         db.Open();
         using var query = db.CreateCommand();
-        query.CommandText = "SELECT value FROM settings WHERE key = 'unified_api_key'";
+        query.CommandText = sql;
         return query.ExecuteScalar() as string;
     }
 }

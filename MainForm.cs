@@ -556,6 +556,9 @@ internal sealed partial class MainForm : KryptonForm
                 OpenExternal(e.Uri);
             };
             core.ProcessFailed += (_, e) => Log($"WebView2 process error: {e.ProcessFailedKind}");
+            // Keeps autofill from putting a non-login pair (Cloudflare Account ID + token) into Sign in.
+            await core.AddScriptToExecuteOnDocumentCreatedAsync(DashboardLoginGuard.Script);
+            core.WebMessageReceived += OnDashboardWebMessage;
 
             _dashboardReady = true;
             UpdateDashboard();
@@ -570,14 +573,52 @@ internal sealed partial class MainForm : KryptonForm
     }
 
     // "localhost", never 127.0.0.1: the panels' session cookie is scoped to 127.0.0.1.
-    private bool IsLocalDashboardUrl(string uri)
+    private bool IsLocalDashboardUrl(string uri) =>
+        uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
+        || uri.StartsWith("about:", StringComparison.OrdinalIgnoreCase)
+        || IsServedDashboardUrl(uri);
+
+    /// <summary>A page the FreeLLMAPI server itself served (not a launcher placeholder).</summary>
+    private bool IsServedDashboardUrl(string uri) =>
+        Uri.TryCreate(uri, UriKind.Absolute, out var parsed)
+        && parsed.Scheme is "http" or "https"
+        && parsed.Port == CurrentPort
+        && parsed.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Answers <see cref="DashboardLoginGuard"/>'s request for the account email. Only the
+    /// dashboard the server served may ask; it is the same address the server prints with
+    /// every password-reset code.
+    /// </summary>
+    private async void OnDashboardWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
     {
-        if (uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase) || uri.StartsWith("about:", StringComparison.OrdinalIgnoreCase))
-            return true;
-        if (!Uri.TryCreate(uri, UriKind.Absolute, out var parsed)) return false;
-        return parsed.Scheme is "http" or "https"
-            && parsed.Port == CurrentPort
-            && parsed.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+        try
+        {
+            if (!IsServedDashboardUrl(e.Source)) return;
+            string? message;
+            try { message = e.TryGetWebMessageAsString(); }
+            catch (ArgumentException) { return; } // Not a string message.
+            if (message != DashboardLoginGuard.RequestMessage) return;
+
+            string repo = _settings.RepoPath;
+            string? email = null;
+            if (Locator.IsRepo(repo))
+            {
+                try { email = await Task.Run(() => FreeLlmDatabase.ReadAccountEmail(repo)); }
+                catch (Exception ex) when (ex is Microsoft.Data.Sqlite.SqliteException or IOException or UnauthorizedAccessException)
+                {
+                    Log("Email akun dashboard tidak terbaca: " + ex.Message);
+                }
+            }
+
+            var core = _dashboard.CoreWebView2;
+            if (core == null || !IsServedDashboardUrl(core.Source)) return;
+            core.PostWebMessageAsJson(System.Text.Json.JsonSerializer.Serialize(new { type = DashboardLoginGuard.ReplyType, email }));
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ObjectDisposedException or COMException)
+        {
+            // The pane went away while the database was read.
+        }
     }
 
     private static void OpenExternal(string uri)
