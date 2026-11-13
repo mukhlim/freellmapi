@@ -10,7 +10,9 @@ internal sealed partial class MainForm
 {
     private readonly ButtonSpecAny _fillButton = new()
     {
-        Edge = PaletteRelativeEdgeAlign.Far, UniqueName = "fill",
+        // True, not the default Container: Krypton disables the title bar's ButtonSpecs while the window is inactive, so a
+        // first click on them did nothing (min/max/close are not affected).
+        Edge = PaletteRelativeEdgeAlign.Far, Enabled = ButtonEnabled.True, UniqueName = "fill",
         ToolTipTitle = "Fill the screen", ToolTipBody = "As large as this screen, as a normal window: it can still be moved and resized.",
     };
 

@@ -16,7 +16,7 @@ internal sealed partial class MainForm
     private static readonly HttpClient AccountHttp = new() { Timeout = TimeSpan.FromSeconds(5) };
     private static readonly JsonSerializerOptions ScriptJson = new() { Encoder = JavaScriptEncoder.Default };
 
-    private readonly ButtonSpecAny _accountButton = new() { Edge = PaletteRelativeEdgeAlign.Far, UniqueName = "account", Visible = false };
+    private readonly ButtonSpecAny _accountButton = new() { Edge = PaletteRelativeEdgeAlign.Far, Enabled = ButtonEnabled.True, UniqueName = "account", Visible = false };
     private readonly KryptonContextMenu _accountMenu = new();
     private Bitmap? _signedInIcon, _signedOutIcon;
     private bool _signedIn, _accountBusy;

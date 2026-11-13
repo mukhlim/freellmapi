@@ -61,8 +61,8 @@ internal sealed partial class MainForm : KryptonForm
     private readonly KryptonLabel _webFallback = new() { Dock = DockStyle.Fill, AutoSize = false, Visible = false };
 
     // Title-bar pane toggles, as in NineRouterOS: filled while shown, outline while hidden.
-    private readonly ButtonSpecAny _panelButton = new() { Edge = PaletteRelativeEdgeAlign.Far, UniqueName = "panel" };
-    private readonly ButtonSpecAny _logButton = new() { Edge = PaletteRelativeEdgeAlign.Far, UniqueName = "log" };
+    private readonly ButtonSpecAny _panelButton = new() { Edge = PaletteRelativeEdgeAlign.Far, Enabled = ButtonEnabled.True, UniqueName = "panel" };
+    private readonly ButtonSpecAny _logButton = new() { Edge = PaletteRelativeEdgeAlign.Far, Enabled = ButtonEnabled.True, UniqueName = "log" };
     private Bitmap? _panelShownIcon;
     private Bitmap? _panelHiddenIcon;
     private Bitmap? _logShownIcon;
