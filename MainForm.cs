@@ -105,6 +105,7 @@ internal sealed partial class MainForm : KryptonForm
         _contentSplit.Panel1.Controls.Add(_webFallback);
         _mainSplit.Panel1.Controls.Add(_contentSplit);
         BuildPanelPages();
+        BuildPaneHeaders();
         Controls.Add(_mainSplit);
         BuildStatusBar();
         Controls.Add(_statusBar);
@@ -162,7 +163,8 @@ internal sealed partial class MainForm : KryptonForm
         AllowButtonSpecToolTips = true;
         _panelButton.Click += (_, _) => ShowPanel(_mainSplit.Panel2Collapsed);
         _logButton.Click += (_, _) => ShowLog(_contentSplit.Panel2Collapsed);
-        ButtonSpecs.AddRange([_logButton, _panelButton]);
+        BuildAccountButton();
+        ButtonSpecs.AddRange([_accountButton, _logButton, _panelButton]);
     }
 
     private void ApplyPanelWidth()
@@ -312,6 +314,7 @@ internal sealed partial class MainForm : KryptonForm
         _ = view.Handle; // The log pane starts collapsed; its view still needs a window to initialise.
         await view.EnsureCoreWebView2Async(_webEnv);
         _host.Harden(view.CoreWebView2);
+        TrackZoom(view, route.StartsWith("/log", StringComparison.Ordinal) ? "log" : "controls");
         view.CoreWebView2.Navigate(_host.Origin + route);
     }
 
@@ -424,6 +427,7 @@ internal sealed partial class MainForm : KryptonForm
         {
             case "show": ShowWindow(); break;
             case "dismiss": _trayPopup.Dismiss(); break;
+            case "change-password": OpenChangePassword(); break;
             case "exit":
                 if (Busy) return OpResult.Fail($"Tunggu {_operation} selesai.");
                 BeginInvoke(async () => await ExitAsync());
@@ -536,6 +540,7 @@ internal sealed partial class MainForm : KryptonForm
         try
         {
             await _dashboard.EnsureCoreWebView2Async(_webEnv);
+            TrackZoom(_dashboard, "dashboard");
             var core = _dashboard.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
             // The dashboard login: offer to save it (WebView2's own prompt, stored encrypted in this
@@ -561,6 +566,12 @@ internal sealed partial class MainForm : KryptonForm
             core.WebMessageReceived += OnDashboardWebMessage;
 
             _dashboardReady = true;
+            WatchDashboardNavigation();
+            core.NavigationCompleted += (_, _) =>
+            {
+                _accountCheckedAt = DateTime.MinValue; // signed in or out on that page: check again on the next health check
+                _ = ShowPasswordHintAsync(core);
+            };
             UpdateDashboard();
         }
         catch (Exception ex)

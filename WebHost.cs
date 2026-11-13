@@ -167,12 +167,16 @@ internal sealed class WebHost : IAsyncDisposable
             _ui.SetSection(section.Title, section.Open);
             return OpResult.Success;
         });
+        // The Sign-in section: how long a dashboard sign-in lasts in the window, and the password hint on its Sign in form.
+        api.MapGet("/ui/dashboard-session", () => form.OnUi(form.DashboardSessionChoice));
+        api.MapPut("/ui/dashboard-session", (SessionRequest request) => form.OnUi(() => form.SetDashboardSession(request.Hours)));
+        api.MapPut("/ui/password-hint", (HintRequest request) => form.OnUi(() => form.SetPasswordHint(request.Hint)));
         api.MapPost("/log/clear", () =>
         {
             _events.ClearLog();
             return OpResult.Success;
         });
-        // show | dismiss (the tray menu) | exit
+        // show | dismiss (the tray menu) | exit | change-password (the Sign-in section)
         api.MapPost("/window/{command}", (string command) => form.OnUi(() => form.WindowCommand(command)));
     }
 

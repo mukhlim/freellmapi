@@ -559,6 +559,7 @@ internal sealed partial class MainForm
                 : alive ? ServerState.External
                 : _crashCode != null ? ServerState.Crashed
                 : ServerState.Stopped);
+            await SyncAccountAsync(alive);
         }
         finally
         {

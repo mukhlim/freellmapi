@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   MoreHorizontal,
   Play,
-  Power,
   RefreshCw,
   RotateCw,
   ScrollText,
@@ -297,7 +296,7 @@ export function Controls({ tab }: { tab: ControlsTab }) {
       </div>
 
       {tab === 'server' && (
-        <div className="shrink-0 border-t border-line px-3.5 pt-2.5 pb-3">
+        <div className="shrink-0 border-t border-line px-3.5 pt-2.5 pb-5">
           <Section
             title="Server"
             icon={Server}
@@ -323,11 +322,6 @@ export function Controls({ tab }: { tab: ControlsTab }) {
           </Section>
         </div>
       )}
-
-      {/* Exiting lives in the tray menu; the window's X only hides it there. */}
-      <div className="flex items-center justify-center gap-1.5 border-t border-line py-2 font-mono text-[10px] text-fg-3">
-        <Power size={11} /> Launcher {state?.version ?? ''} · exit lewat tray menu
-      </div>
 
       {dialog?.kind === 'message' && (
         <Modal title={dialog.title} tone={dialog.tone} onCancel={close} actions={<Button onClick={close}>OK</Button>}>

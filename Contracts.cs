@@ -59,3 +59,12 @@ internal sealed record InstallRequest(bool StartAfter);
 internal sealed record VisibleRequest(bool Visible);
 
 internal sealed record BrowseRequest(string? Initial);
+
+/// <summary>A choice for how long a dashboard sign-in lasts in the window (the Sign-in section).</summary>
+internal sealed record SessionChoice(int Hours, string Label);
+
+internal sealed record DashboardSessionDto(int Hours, SessionChoice[] Choices, string PasswordHint);
+
+internal sealed record SessionRequest(int Hours);
+
+internal sealed record HintRequest(string? Hint);

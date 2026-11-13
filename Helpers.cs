@@ -105,6 +105,20 @@ internal static class FreeLlmDatabase
     public static string? ReadAccountEmail(string repo) =>
         Scalar(repo, "SELECT email FROM users ORDER BY id LIMIT 1");
 
+    /// <summary>When the session for a dashboard token runs out on the server, or null if the server has no such session.</summary>
+    public static DateTimeOffset? SessionExpiry(string repo, string token)
+    {
+        string path = EnvFile.DatabasePath(repo);
+        if (!File.Exists(path)) return null;
+        var connection = new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false };
+        using var db = new SqliteConnection(connection.ToString());
+        db.Open();
+        using var query = db.CreateCommand();
+        query.CommandText = "SELECT expires_at_ms FROM sessions WHERE token_hash = $hash";
+        query.Parameters.AddWithValue("$hash", DashboardSession.TokenHash(token));
+        return query.ExecuteScalar() is long ms ? DateTimeOffset.FromUnixTimeMilliseconds(ms) : null;
+    }
+
     private static string? Scalar(string repo, string sql)
     {
         string path = EnvFile.DatabasePath(repo);

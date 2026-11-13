@@ -3,8 +3,8 @@ using System.Text.Json;
 namespace FreeLLMAPI.Launcher;
 
 /// <summary>
-/// UI state kept across launches: which control-panel sections are open, and the sizes of the
-/// right panel and the log pane (in 96-DPI units, so they survive a display-scale change). Kept in
+/// UI state kept across launches: which control-panel sections are open, the zoom of each group of panes, and the sizes of
+/// the right panel and the log pane (in 96-DPI units, so they survive a display-scale change). Kept in
 /// %APPDATA%\FreeLLMAPI Launcher\ui-state.json and written at every change — WebView2's own
 /// localStorage is flushed lazily and lost when the launcher is killed.
 /// </summary>
@@ -21,6 +21,9 @@ internal sealed class UiState
     private readonly Dictionary<string, bool> _sections;
     private int? _panelWidth;
     private int? _logHeight;
+    private readonly Dictionary<string, double> _zoom;
+    private int? _dashboardSessionHours;
+    private string? _passwordHint;
 
     public UiState()
     {
@@ -28,6 +31,56 @@ internal sealed class UiState
         _sections = new Dictionary<string, bool>((stored?.Sections ?? []).Take(MaxSections));
         _panelWidth = stored?.PanelWidth;
         _logHeight = stored?.LogHeight;
+        _zoom = new Dictionary<string, double>((stored?.Zoom ?? []).Where(z => z.Value is >= MinZoom and <= MaxZoom).Take(MaxSections));
+        _dashboardSessionHours = stored?.DashboardSessionHours;
+        _passwordHint = stored?.PasswordHint;
+    }
+
+    /// <summary>How long a dashboard sign-in in the window lasts, in hours (null = FreeLLMAPI's own 30 days).</summary>
+    public int? DashboardSessionHours { get { lock (_gate) return _dashboardSessionHours; } }
+
+    /// <summary>Your own reminder for the dashboard password, shown on its Sign in form in the window (not the password).</summary>
+    public string? PasswordHint { get { lock (_gate) return _passwordHint; } }
+
+    public void SetDashboardSessionHours(int? hours)
+    {
+        lock (_gate)
+        {
+            if (_dashboardSessionHours == hours) return;
+            _dashboardSessionHours = hours;
+            Save();
+        }
+    }
+
+    public void SetPasswordHint(string? hint)
+    {
+        lock (_gate)
+        {
+            if (_passwordHint == hint) return;
+            _passwordHint = hint;
+            Save();
+        }
+    }
+
+    public const double MinZoom = 0.25, MaxZoom = 5;
+
+    /// <summary>The zoom of a group of panes (dashboard, controls, log); null when never changed (100%).</summary>
+    public double? Zoom(string group)
+    {
+        lock (_gate) return _zoom.TryGetValue(group, out double z) ? z : null;
+    }
+
+    public void SetZoom(string group, double zoom)
+    {
+        if (zoom is < MinZoom or > MaxZoom || string.IsNullOrWhiteSpace(group) || group.Length > MaxTitleLength) return;
+        zoom = Math.Round(zoom, 3);
+        lock (_gate)
+        {
+            if (_zoom.TryGetValue(group, out double current) && current == zoom) return;
+            if (!_zoom.ContainsKey(group) && _zoom.Count >= MaxSections) return;
+            _zoom[group] = zoom;
+            Save();
+        }
     }
 
     public int? PanelWidth { get { lock (_gate) return _panelWidth; } }
@@ -83,7 +136,7 @@ internal sealed class UiState
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
             string temp = FilePath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(new Stored(_sections, _panelWidth, _logHeight), Json));
+            File.WriteAllText(temp, JsonSerializer.Serialize(new Stored(_sections, _panelWidth, _logHeight, _zoom, _dashboardSessionHours, _passwordHint), Json));
             File.Move(temp, FilePath, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -92,5 +145,6 @@ internal sealed class UiState
         }
     }
 
-    private sealed record Stored(Dictionary<string, bool>? Sections, int? PanelWidth, int? LogHeight);
+    private sealed record Stored(Dictionary<string, bool>? Sections, int? PanelWidth, int? LogHeight, Dictionary<string, double>? Zoom = null,
+        int? DashboardSessionHours = null, string? PasswordHint = null);
 }
