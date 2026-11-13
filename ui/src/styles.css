@@ -199,6 +199,38 @@
     --btn-pressed: #1d4775;
   }
 
+  /* Outline: a coloured border and text on no fill; with btn-start/btn-stop for their colour. */
+  /* --btn-line is the dim resting border, --btn-line-hover the full colour on hover. */
+  .btn-start {
+    --btn-line: rgb(67 160 71 / 0.45);
+    --btn-line-hover: #43a047;
+    --btn-ink: #8fdc96;
+    --btn-tint: rgb(67 160 71 / 0.14);
+  }
+  .btn-stop {
+    --btn-line: rgb(229 57 53 / 0.45);
+    --btn-line-hover: #e53935;
+    --btn-ink: #ff9a94;
+    --btn-tint: rgb(229 57 53 / 0.14);
+  }
+  .btn-outline {
+    border-width: 2px;
+    border-color: var(--btn-line, rgb(143 160 191 / 0.4));
+    background-color: transparent;
+    color: var(--btn-ink, var(--color-fg));
+  }
+  .btn-outline:enabled:hover {
+    border-color: var(--btn-line-hover, var(--color-edge-hover));
+    background-color: var(--btn-tint, var(--color-hover));
+  }
+  .btn-outline:enabled:active {
+    background-color: transparent;
+  }
+  .btn-outline:disabled {
+    border-color: rgb(74 86 112 / 0.5);
+    background-color: transparent;
+  }
+
   .log-action {
     display: inline-flex;
     align-items: center;

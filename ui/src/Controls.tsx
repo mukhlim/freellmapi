@@ -339,16 +339,23 @@ export function Controls({ tab }: { tab: ControlsTab }) {
 
       {tab === 'server' && (
         // Always at hand, outside the sections; the status ring above shows how the server is.
-        <div className="flex shrink-0 flex-col gap-2 border-t border-line px-3.5 pt-3 pb-5">
+        // 70% wide outline buttons, centred under the status ring.
+        <div className="flex shrink-0 flex-col items-center gap-2 border-t border-line px-3.5 pt-3 pb-5">
           <Button
             variant={running ? 'stop' : 'start'}
+            className="btn-outline w-[70%]"
             icon={running ? Square : Play}
             disabled={!state?.canToggle || busy}
             onClick={() => void run('toggle', () => post('/api/server/toggle'))}
           >
             {running ? 'Stop server' : 'Start server'}
           </Button>
-          <Button icon={RotateCw} disabled={!state?.canRestart || busy} onClick={() => void run('restart', () => post('/api/server/restart'))}>
+          <Button
+            className="btn-outline w-[70%]"
+            icon={RotateCw}
+            disabled={!state?.canRestart || busy}
+            onClick={() => void run('restart', () => post('/api/server/restart'))}
+          >
             Restart
           </Button>
         </div>
