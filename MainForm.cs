@@ -315,6 +315,7 @@ internal sealed partial class MainForm : KryptonForm
         _ = view.Handle; // The log pane starts collapsed; its view still needs a window to initialise.
         await view.EnsureCoreWebView2Async(_webEnv);
         _host.Harden(view.CoreWebView2);
+        await PageChrome.ApplyAsync(view.CoreWebView2);
         TrackZoom(view, route.StartsWith("/log", StringComparison.Ordinal) ? "log" : "controls");
         view.CoreWebView2.Navigate(_host.Origin + route);
     }
@@ -541,6 +542,7 @@ internal sealed partial class MainForm : KryptonForm
         try
         {
             await _dashboard.EnsureCoreWebView2Async(_webEnv);
+            await PageChrome.ApplyAsync(_dashboard.CoreWebView2);
             TrackZoom(_dashboard, "dashboard");
             var core = _dashboard.CoreWebView2;
             core.Settings.IsStatusBarEnabled = false;
