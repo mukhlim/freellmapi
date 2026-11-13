@@ -59,9 +59,6 @@ export function ConnectionSections() {
         {agentSuggestions.map(item => (
           <CopyField key={item.label} label={item.label} value={item.value} />
         ))}
-        <p className="text-[11.5px] leading-relaxed text-fg-3">
-          Untuk ZCode, Cline, dan sejenisnya. Turunkan context ke 100000 bila menambah Groq atau Cerebras.
-        </p>
       </Section>
 
       <SignInSection />
