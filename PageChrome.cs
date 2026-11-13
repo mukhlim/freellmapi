@@ -47,9 +47,10 @@ internal static class PageChrome
           };
           if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addStyle);
           else addStyle();
-          // A framework that rebuilds <head> may drop the style: put it back.
+          // A framework that rebuilds <head> may drop the style: put it back. Observes the document itself: this runs when the
+          // document is created, before <html> exists (documentElement is still null then).
           new MutationObserver(() => { if (document.head && !document.getElementById('launcher-chrome')) addStyle(); })
-            .observe(document.documentElement, { childList: true, subtree: true });
+            .observe(document, { childList: true, subtree: true });
 
           const CARD = 1.586, ONE_LINE = 280, MIN_W = 140, GAP = 10, DELAY = 450;
           let tip = null, target = null, timer = 0;
