@@ -80,6 +80,7 @@ internal sealed partial class MainForm : KryptonForm
     private readonly ToolStripStatusLabel _nodeInfo = new() { BorderSides = ToolStripStatusLabelBorderSides.Left };
 
     private readonly NotifyIcon _tray = new();
+    private TrayClicks? _trayClicks;
     private readonly TrayPopup _trayPopup = new();
 
     public MainForm(bool startHidden)
@@ -116,11 +117,11 @@ internal sealed partial class MainForm : KryptonForm
         _tray.Icon = _appIcon;
         _tray.Text = "FreeLLMAPI";
         _tray.Visible = true;
-        _tray.MouseClick += async (_, _) =>
+        _trayClicks = new TrayClicks(_tray, () => _trayPopup.OpenOrJustClosed, async _ =>
         {
             try { await _trayPopup.ToggleAsync(TrayPopup.AnchorOf(_tray)); }
             catch (Exception error) when (error is COMException or InvalidOperationException) { Log("Tray menu: " + error.Message); }
-        };
+        }, _trayPopup.Dismiss, ToggleWindow);
 
         _server.Output += line => _events.Log(AnsiEscape.Replace(line, ""));
         _server.UnexpectedExit += code => BeginInvoke(() => OnServerCrashed(code));
@@ -359,6 +360,7 @@ internal sealed partial class MainForm : KryptonForm
     {
         _tray.Visible = false;
         _tray.Dispose();
+        _trayClicks?.Dispose();
         _trayPopup.Dispose();
         _panelButton.Image = null;
         _logButton.Image = null;
@@ -367,6 +369,13 @@ internal sealed partial class MainForm : KryptonForm
         _logShownIcon?.Dispose();
         _logHiddenIcon?.Dispose();
         base.OnFormClosed(e);
+    }
+
+    /// <summary>A double-click on the tray icon: hides a shown window to the tray, as the X button does, and shows a hidden or minimized one.</summary>
+    private void ToggleWindow()
+    {
+        if (Visible && WindowState != FormWindowState.Minimized) Close();
+        else ShowWindow();
     }
 
     private void ShowWindow()

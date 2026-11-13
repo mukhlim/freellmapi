@@ -88,6 +88,9 @@ internal sealed class TrayPopup : Form
     private static readonly FieldInfo? IconWindow = typeof(NotifyIcon).GetField("_window", BindingFlags.NonPublic | BindingFlags.Instance);
     private static readonly FieldInfo? IconId = typeof(NotifyIcon).GetField("_id", BindingFlags.NonPublic | BindingFlags.Instance);
 
+    /// <summary>The menu is open, or a click on the icon has just closed it; that click must not wait for a double-click.</summary>
+    public bool OpenOrJustClosed => Visible || Environment.TickCount64 - _dismissedAt <= 300;
+
     public void Dismiss()
     {
         if (!Visible) return;
