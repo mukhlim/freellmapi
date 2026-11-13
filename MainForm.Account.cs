@@ -118,7 +118,23 @@ internal sealed partial class MainForm
     private void OnAccountClick()
     {
         if (_signedIn) _accountMenu.Show(this, Cursor.Position);
-        else ShowDashboard(); // signed out, the dashboard shows its Sign in form on any page
+        else ShowSignIn();
+    }
+
+    /// <summary>
+    /// Signed out, the dashboard shows its Sign in form on any page, but only once it checks again: a page that was already open
+    /// when the session ended keeps showing what it had. So the pane reloads (or opens the dashboard), and the form comes up.
+    /// </summary>
+    private void ShowSignIn()
+    {
+        ShowWindow();
+        if (_dashboardReady && _showingDashboard)
+        {
+            if (IsServedDashboardUrl(_dashboard.CoreWebView2.Source)) _dashboard.CoreWebView2.Reload();
+            else _dashboard.CoreWebView2.Navigate(DashboardUrl);
+        }
+        _dashboard.Focus();
+        _accountCheckedAt = DateTime.MinValue;
     }
 
     private void ShowDashboard()
@@ -153,7 +169,7 @@ internal sealed partial class MainForm
           const token = localStorage.getItem('{{DashboardSession.TokenKey}}');
           try { await fetch('/api/auth/logout', { method: 'POST', headers: token ? { Authorization: 'Bearer ' + token } : {} }); } catch {}
           localStorage.removeItem('{{DashboardSession.TokenKey}}');
-          window.dispatchEvent(new CustomEvent('freellmapi:unauthorized'));
+          location.reload(); // the Sign in form, from whatever page was open
         })();
         """;
 
