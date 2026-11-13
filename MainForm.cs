@@ -164,7 +164,8 @@ internal sealed partial class MainForm : KryptonForm
         _panelButton.Click += (_, _) => ShowPanel(_mainSplit.Panel2Collapsed);
         _logButton.Click += (_, _) => ShowLog(_contentSplit.Panel2Collapsed);
         BuildAccountButton();
-        ButtonSpecs.AddRange([_accountButton, _logButton, _panelButton]);
+        BuildFillButton();
+        ButtonSpecs.AddRange([_accountButton, _logButton, _panelButton, _fillButton]);
     }
 
     private void ApplyPanelWidth()
