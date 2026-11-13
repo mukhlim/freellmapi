@@ -4,7 +4,7 @@ import { post, useLauncher } from './api';
 import { Dot } from './ui';
 
 // Design size in CSS pixels.
-const design = { width: 272, height: 318 };
+const design = { width: 272, height: 340 };
 
 // The page's scale follows the display scale and Windows' text size, which the shell cannot see,
 // so the page sizes the popup: its design size in whole device pixels, read by TrayPopup.cs from
@@ -93,6 +93,13 @@ export function Tray() {
           <dd className="flex items-center gap-1.5 truncate">
             <Dot state={state?.state} />
             {state?.title ?? '…'}
+          </dd>
+          <dt className="text-fg-3">Version</dt>
+          <dd className="truncate font-mono text-[11.5px]">
+            {state?.upstreamVersion ?? '—'}
+            {(state?.updateBehind ?? 0) > 0 && (
+              <span className="text-warn"> → {state?.latestVersion ?? `+${state?.updateBehind}`}</span>
+            )}
           </dd>
           <dt className="text-fg-3">Address</dt>
           <dd className="truncate font-mono text-[11.5px]">{state ? `${state.host}:${state.port}` : '—'}</dd>

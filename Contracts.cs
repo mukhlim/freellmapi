@@ -4,6 +4,10 @@ namespace FreeLLMAPI.Launcher;
 
 internal sealed record StateDto(
     string Version,
+    string? UpstreamVersion,
+    string? LatestVersion,
+    int UpdateBehind,
+    DateTimeOffset? UpdateCheckedAt,
     string State,
     string Title,
     string Detail,
@@ -19,6 +23,8 @@ internal sealed record StateDto(
     string AnthropicUrl,
     string DashboardUrl,
     string? LanUrl,
+    int? ApiMs,
+    bool? Internet,
     string? NodeVersion,
     string? NodePath,
     bool NodeSupported,
@@ -45,7 +51,8 @@ internal sealed record SettingsDto(string RepoPath, string NodePath, int Port, b
 
 internal sealed record NodeInfoDto(bool Found, string? Path, string? Version, bool Supported);
 
-internal sealed record UpdateCheckDto(bool Ok, string? Error, int Behind, string[] Commits);
+/// <summary><c>Current</c> is the release the checkout is at, <c>Latest</c> the one upstream's branch is at (e.g. "v0.16.28").</summary>
+internal sealed record UpdateCheckDto(bool Ok, string? Error, int Behind, string[] Commits, string? Current = null, string? Latest = null);
 
 internal sealed record PathResult(string? Path);
 

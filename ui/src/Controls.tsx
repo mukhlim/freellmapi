@@ -6,14 +6,10 @@ import {
   FolderOpen,
   Hammer,
   LayoutDashboard,
-  MoreHorizontal,
   Play,
   RefreshCw,
   RotateCw,
-  ScrollText,
-  Server,
   ServerCog,
-  Settings2,
   ShieldCheck,
   Square,
   TriangleAlert,
@@ -22,13 +18,13 @@ import {
 } from 'lucide-react';
 import { post, useLauncher, type OpResult, type UpdateCheck } from './api';
 import { ConnectionSections } from './Connection';
-import { SettingsDialog } from './SettingsDialog';
-import { AccordionScope, Button, Dot, Modal, Section, type Tone } from './ui';
+import { Hud } from './Hud';
+import { SettingsSection } from './SettingsSection';
+import { AccordionScope, Button, Modal, Section, type Tone } from './ui';
 
 type Dialog =
   | { kind: 'message'; tone: Tone; title: string; text: string }
-  | { kind: 'confirm'; tone?: Tone; title: string; text: ReactNode; confirm: string; danger?: boolean; onConfirm(): void }
-  | { kind: 'settings' };
+  | { kind: 'confirm'; tone?: Tone; title: string; text: ReactNode; confirm: string; danger?: boolean; onConfirm(): void };
 
 export type ControlsTab = 'server' | 'freellmapi' | 'launcher';
 
@@ -39,6 +35,13 @@ export function Controls({ tab }: { tab: ControlsTab }) {
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [serviceResult, setServiceResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const upstream = state?.upstreamVersion ?? null;
+  const behind = state?.updateBehind ?? 0;
+  const latest = state?.latestVersion ?? (behind > 0 ? `+${behind} commit` : null);
+  const updateAvailable = behind > 0;
+  const checkedAt = state?.updateCheckedAt
+    ? new Date(state.updateCheckedAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+    : null;
 
   const close = useCallback(() => setDialog(null), []);
   const fail = (text: string, title = 'Failed') => setDialog({ kind: 'message', tone: 'error', title, text });
@@ -95,7 +98,13 @@ export function Controls({ tab }: { tab: ControlsTab }) {
     try {
       const check = await post<UpdateCheck>('/api/update/check');
       if (!check.ok) return fail(check.error ?? 'Check update failed.');
-      if (check.behind === 0) return setDialog({ kind: 'message', tone: 'info', title: 'Up to date', text: 'FreeLLMAPI sudah up to date.' });
+      if (check.behind === 0)
+        return setDialog({
+          kind: 'message',
+          tone: 'info',
+          title: 'Up to date',
+          text: `FreeLLMAPI sudah up to date${check.current ? ` (${check.current})` : ''}.`,
+        });
       const more = check.behind - check.commits.length;
       setDialog({
         kind: 'confirm',
@@ -103,6 +112,13 @@ export function Controls({ tab }: { tab: ControlsTab }) {
         title: `Ada ${check.behind} commit baru`,
         text: (
           <>
+            {(check.current || check.latest) && (
+              <p className="mb-2 font-mono text-[12px]">
+                <span className="text-fg-3">{check.current ?? '?'}</span>
+                {' → '}
+                <span className="font-bold text-accent-2">{check.latest ?? '?'}</span>
+              </p>
+            )}
             <ul className="flex flex-col gap-1 font-mono text-[11.5px] text-fg">
               {check.commits.map(commit => (
                 <li key={commit} className="truncate">
@@ -166,13 +182,20 @@ export function Controls({ tab }: { tab: ControlsTab }) {
   return (
     <div className="relative flex h-full flex-col">
       <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto px-3.5 pt-3 pb-3">
-        <AccordionScope>
-          {tab === 'server' && <ConnectionSections />}
+        {/* fit: sections fold one at a time, oldest opened first, while the panel overflows. */}
+        <AccordionScope fit>
+          {tab === 'server' && (
+            <>
+              {/* Status above the sections; they fold one at a time (fit) to leave it room. */}
+              <Hud />
+              <ConnectionSections />
+            </>
+          )}
 
           {tab === 'freellmapi' && (
             <>
           <Section title="Dashboard" icon={LayoutDashboard}>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-col gap-2">
               <Button icon={RefreshCw} disabled={!state?.canReload} onClick={() => void run('reload', () => post('/api/dashboard/reload'))}>
                 Reload
               </Button>
@@ -182,8 +205,32 @@ export function Controls({ tab }: { tab: ControlsTab }) {
             </div>
           </Section>
 
-          <Section title="Maintenance" icon={Wrench} summary={state?.busyTitle ?? undefined}>
-            <div className="grid grid-cols-2 gap-2">
+          <Section
+            title="Maintenance"
+            icon={Wrench}
+            summary={state?.busyTitle ?? (updateAvailable ? <span className="text-warn">{latest} available</span> : (upstream ?? undefined))}
+          >
+            <div className="mb-2 flex items-center gap-2 text-[12px]">
+              <span className="text-fg-3">Version</span>
+              {upstream ? (
+                <button
+                  type="button"
+                  className="cursor-pointer font-mono text-[11.5px] text-accent-2 underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
+                  title={`Buka halaman release ${upstream.split('+')[0]} di GitHub, di panel dashboard.`}
+                  onClick={() => void run('release', () => post('/api/open/release'))}
+                >
+                  {upstream}
+                </button>
+              ) : (
+                <span className="font-mono text-[11.5px]">—</span>
+              )}
+              {updateAvailable ? (
+                <span className="ml-auto font-mono text-[11.5px] text-warn">{latest} available</span>
+              ) : (
+                checkedAt && <span className="ml-auto text-[11px] text-fg-3">dicek {checkedAt}</span>
+              )}
+            </div>
+            <div className="flex flex-col gap-2">
               <Button icon={Download} disabled={!state?.canMaintain || busy} onClick={() => void checkUpdate()}>
                 {pending === 'check' ? 'Checking…' : 'Check update'}
               </Button>
@@ -207,7 +254,7 @@ export function Controls({ tab }: { tab: ControlsTab }) {
           </Section>
 
           <Section title="Files" icon={FolderOpen}>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-col gap-2">
               <Button icon={FolderOpen} onClick={() => void run('folder', () => post('/api/open/folder'))}>
                 Folder
               </Button>
@@ -252,14 +299,14 @@ export function Controls({ tab }: { tab: ControlsTab }) {
                     <span>{state.serviceOutdated} Klik Update untuk apply (butuh admin rights).</span>
                   </div>
                 )}
-                <div className="grid grid-cols-2 gap-2">
+                <div className="flex flex-col gap-2">
                   <Button icon={RefreshCw} variant={state?.serviceOutdated ? 'primary' : 'default'} disabled={!state?.serviceAvailable || busy} onClick={installService}>
                     Update
                   </Button>
                   <Button icon={Unplug} disabled={busy} onClick={confirmUninstall}>
                     Uninstall
                   </Button>
-                  <Button icon={FolderOpen} className="col-span-2" onClick={() => void run('service-logs', () => post('/api/open/service-logs'))}>
+                  <Button icon={FolderOpen} onClick={() => void run('service-logs', () => post('/api/open/service-logs'))}>
                     Service log folder
                   </Button>
                 </div>
@@ -280,46 +327,30 @@ export function Controls({ tab }: { tab: ControlsTab }) {
             )}
           </Section>
 
-          <Section title="More" icon={MoreHorizontal}>
-            <div className="grid grid-cols-2 gap-2">
-              <Button icon={ScrollText} onClick={() => void run('log', () => post('/api/log/visible', { visible: !state?.logVisible }))}>
-                {state?.logVisible ? 'Hide log' : 'Log'}
-              </Button>
-              <Button icon={Settings2} onClick={() => setDialog({ kind: 'settings' })}>
-                Settings
-              </Button>
-            </div>
-          </Section>
+          <SettingsSection
+            onRestart={() => void run('restart', () => post('/api/server/restart'))}
+            onApplyService={installService}
+            onMessage={(tone, title, text) => setDialog({ kind: 'message', tone, title, text })}
+          />
             </>
           )}
         </AccordionScope>
       </div>
 
       {tab === 'server' && (
-        <div className="shrink-0 border-t border-line px-3.5 pt-2.5 pb-5">
-          <Section
-            title="Server"
-            icon={Server}
-            pinned
-            summary={
-              <>
-                <Dot state={state?.state} />
-                {state?.title}
-              </>
-            }
+        // Always at hand, outside the sections; the status ring above shows how the server is.
+        <div className="flex shrink-0 flex-col gap-2 border-t border-line px-3.5 pt-3 pb-5">
+          <Button
+            variant={running ? 'stop' : 'start'}
+            icon={running ? Square : Play}
+            disabled={!state?.canToggle || busy}
+            onClick={() => void run('toggle', () => post('/api/server/toggle'))}
           >
-            <Button
-              variant={running ? 'stop' : 'start'}
-              icon={running ? Square : Play}
-              disabled={!state?.canToggle || busy}
-              onClick={() => void run('toggle', () => post('/api/server/toggle'))}
-            >
-              {running ? 'Stop server' : 'Start server'}
-            </Button>
-            <Button icon={RotateCw} disabled={!state?.canRestart || busy} onClick={() => void run('restart', () => post('/api/server/restart'))}>
-              Restart
-            </Button>
-          </Section>
+            {running ? 'Stop server' : 'Start server'}
+          </Button>
+          <Button icon={RotateCw} disabled={!state?.canRestart || busy} onClick={() => void run('restart', () => post('/api/server/restart'))}>
+            Restart
+          </Button>
         </div>
       )}
 
@@ -350,20 +381,6 @@ export function Controls({ tab }: { tab: ControlsTab }) {
         >
           {dialog.text}
         </Modal>
-      )}
-      {dialog?.kind === 'settings' && (
-        <SettingsDialog
-          onClose={close}
-          onRestart={() => {
-            close();
-            void run('restart', () => post('/api/server/restart'));
-          }}
-          onApplyService={() => {
-            close();
-            installService();
-          }}
-          onMessage={(tone, title, text) => setDialog({ kind: 'message', tone, title, text })}
-        />
       )}
     </div>
   );

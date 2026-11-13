@@ -46,15 +46,19 @@ export function Label({ children }: { children: ReactNode }) {
 // ── Accordion ──
 // Several sections may be open at once. When opening one makes its panel scroll, the sections
 // opened longest ago fold until the panel fits again (never the one just opened).
+// With `fit`, the same happens as the sections first open and whenever the window is resized,
+// so a dialog never needs to scroll while one section can stay open.
 
-type OpenEntry = { id: string; close(): void; pinned?: boolean };
-type Accordion = { opened(entry: OpenEntry, element: HTMLElement | null, byUser: boolean): void; closed(id: string): void };
+type OpenEntry = { id: string; close(): void; pinned?: boolean; element: HTMLElement | null };
+type Accordion = { opened(entry: OpenEntry, byUser: boolean): void; closed(id: string): void; refit(): void };
 const AccordionContext = createContext<Accordion | null>(null);
 
-export function AccordionScope({ children }: { children: ReactNode }) {
+export function AccordionScope({ children, fit = false }: { children: ReactNode; fit?: boolean }) {
   const queue = useRef<OpenEntry[]>([]); // Open sections, oldest first.
+  // With `fit`: a section that grows after it opened (content loaded later) refits the panel.
+  const observer = useRef<ResizeObserver | null>(null);
   const group = useMemo<Accordion>(() => {
-    const fold = (keep: string, element: HTMLElement) => {
+    const fold = (keep: string, element: HTMLElement, reveal: boolean) => {
       let panel = element.parentElement;
       while (panel && !/(auto|scroll)/.test(getComputedStyle(panel).overflowY)) panel = panel.parentElement;
       if (!panel) return;
@@ -67,18 +71,45 @@ export function AccordionScope({ children }: { children: ReactNode }) {
         flushSync(() => entry.close());
         queue.current = queue.current.filter(item => item.id !== entry.id);
       }
-      element.scrollIntoView({ block: 'nearest' });
+      if (reveal) element.scrollIntoView({ block: 'nearest' });
     };
+    // Keeps the section opened last; folds the others, oldest first, until the panel fits.
+    const refit = () => {
+      const newest = queue.current.at(-1);
+      if (newest?.element) fold(newest.id, newest.element, false);
+    };
+    let frame = 0;
+    // Made on first use, so it also comes back after a cleanup (StrictMode remounts).
+    const watcher = () =>
+      (observer.current ??= new ResizeObserver(() => {
+        // Once per frame; folding resizes sections too, and that pass then finds the panel fits.
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(refit);
+      }));
     return {
-      opened(entry, element, byUser) {
+      opened(entry, byUser) {
         queue.current = [...queue.current.filter(item => item.id !== entry.id), entry];
-        if (byUser && element) fold(entry.id, element);
+        if (fit && entry.element) watcher().observe(entry.element);
+        if ((byUser || fit) && entry.element) fold(entry.id, entry.element, byUser);
       },
       closed(id) {
+        const entry = queue.current.find(item => item.id === id);
+        if (entry?.element) observer.current?.unobserve(entry.element);
         queue.current = queue.current.filter(item => item.id !== id);
       },
+      refit,
     };
-  }, []);
+  }, [fit]);
+  useEffect(() => {
+    if (!fit) return;
+    const refit = () => group.refit();
+    window.addEventListener('resize', refit);
+    return () => {
+      window.removeEventListener('resize', refit);
+      observer.current?.disconnect();
+      observer.current = null;
+    };
+  }, [fit, group]);
   return <AccordionContext.Provider value={group}>{children}</AccordionContext.Provider>;
 }
 
@@ -128,7 +159,7 @@ export function Section({
 
   useEffect(() => {
     if (!group) return;
-    if (open) group.opened({ id, close: () => setOpen(false), pinned }, element.current, byUser.current);
+    if (open) group.opened({ id, close: () => setOpen(false), pinned, element: element.current }, byUser.current);
     else group.closed(id);
     byUser.current = false;
   }, [open, group, id, pinned]);
@@ -161,11 +192,13 @@ export function Section({
   );
 }
 
-export function Field({ label, hint, children }: { label: string; hint?: ReactNode; children: (id: string) => ReactNode }) {
+// `tip` explains the field in a tooltip on its label; `hint` stays in the layout, for what must
+// be seen at once (a problem with the value).
+export function Field({ label, tip, hint, children }: { label: string; tip?: string; hint?: ReactNode; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
     <div className="flex min-w-0 flex-col gap-1.5">
-      <label htmlFor={id} className="text-[12.5px] text-fg-2">
+      <label htmlFor={id} className="self-start text-[12.5px] text-fg-2" title={tip}>
         {label}
       </label>
       {children(id)}
@@ -174,14 +207,13 @@ export function Field({ label, hint, children }: { label: string; hint?: ReactNo
   );
 }
 
-export function Check({ label, hint, ...props }: ComponentProps<'input'> & { label: string; hint?: ReactNode }) {
+export function Check({ label, tip, ...props }: ComponentProps<'input'> & { label: string; tip?: string }) {
   const id = useId();
   return (
     <div className="flex gap-2.5">
       <input id={id} type="checkbox" className="check mt-px" {...props} />
-      <label htmlFor={id} className="flex cursor-pointer flex-col gap-0.5 text-[12.5px] leading-snug">
+      <label htmlFor={id} className="cursor-pointer text-[12.5px] leading-snug" title={tip}>
         {label}
-        {hint && <span className="text-[11.5px] text-fg-3">{hint}</span>}
       </label>
     </div>
   );

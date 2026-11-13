@@ -82,6 +82,63 @@ internal static class Locator
         }
     }
 
+    /// <summary>
+    /// The FreeLLMAPI release <paramref name="rev"/> is at, from its git tags: "v0.16.27" on a
+    /// release, "v0.16.27+1" one commit past it. Null when it is no git clone or has no tags.
+    /// </summary>
+    public static string? UpstreamVersion(string repo, string rev = "HEAD")
+    {
+        if (!Directory.Exists(Path.Combine(repo, ".git"))) return null;
+        var (code, output) = Git(repo, $"describe --tags --long --match v* {rev}");
+        if (code != 0) return null;
+        // "v0.16.27-1-ge03d74d9": tag, commits past it, abbreviated hash.
+        var match = System.Text.RegularExpressions.Regex.Match(output, @"^(.+)-(\d+)-g[0-9a-f]+$");
+        if (!match.Success) return null;
+        return match.Groups[2].Value == "0" ? match.Groups[1].Value : $"{match.Groups[1].Value}+{match.Groups[2].Value}";
+    }
+
+    /// <summary>How many commits upstream's branch (<c>@{u}</c>) has that the checkout lacks, as of the last fetch; null when unknown.</summary>
+    public static int? CommitsBehind(string repo)
+    {
+        var (code, output) = Git(repo, "rev-list --count HEAD..@{u}");
+        return code == 0 && int.TryParse(output, out int n) ? n : null;
+    }
+
+    /// <summary>
+    /// Runs git quietly (nothing reaches the log) and returns its exit code and trimmed stdout.
+    /// Never prompts for credentials; gives up after <paramref name="timeoutMs"/>.
+    /// </summary>
+    public static (int Code, string Output) Git(string repo, string arguments, int timeoutMs = 10_000)
+    {
+        try
+        {
+            var psi = new ProcessStartInfo("git", arguments)
+            {
+                WorkingDirectory = repo,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+            };
+            psi.Environment["GIT_TERMINAL_PROMPT"] = "0";
+            using var p = Process.Start(psi)!;
+            var stdout = p.StandardOutput.ReadToEndAsync();
+            var stderr = p.StandardError.ReadToEndAsync();
+            if (!p.WaitForExit(timeoutMs))
+            {
+                try { p.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+                return (-1, "");
+            }
+            p.WaitForExit(); // Lets the redirected streams finish.
+            _ = stderr.Result;
+            return (p.ExitCode, stdout.Result.Trim());
+        }
+        catch (Exception)
+        {
+            return (-1, "");
+        }
+    }
+
     /// <summary>FreeLLMAPI's engines field: node &gt;=20.18.0 &lt;25.0.0.</summary>
     public static bool IsSupportedNode(string version) =>
         Version.TryParse(version, out var v) && v >= new Version(20, 18, 0) && v < new Version(25, 0, 0);
@@ -134,6 +191,32 @@ internal static class FreeLlmDatabase
         using var query = db.CreateCommand();
         query.CommandText = sql;
         return query.ExecuteScalar() as string;
+    }
+}
+
+/// <summary>
+/// Whether Windows sees an internet connection (Network List Manager, the same signal as the
+/// taskbar's network icon). Sends no traffic of its own.
+/// </summary>
+internal static class NetworkStatus
+{
+    private static readonly Type? ListManagerType = Type.GetTypeFromCLSID(new Guid("DCB00C01-570F-4A9B-8D69-199FDBA5723B"));
+    private static dynamic? _listManager;
+
+    /// <summary>True online, false offline, null when it cannot tell.</summary>
+    public static bool? Internet()
+    {
+        try
+        {
+            _listManager ??= ListManagerType == null ? null : Activator.CreateInstance(ListManagerType);
+            if (_listManager != null) return (bool)_listManager.IsConnectedToInternet;
+        }
+        catch (Exception)
+        {
+            _listManager = null;
+        }
+        try { return NetworkInterface.GetIsNetworkAvailable() ? (bool?)null : false; }
+        catch (NetworkInformationException) { return null; }
     }
 }
 

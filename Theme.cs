@@ -22,6 +22,14 @@ internal static class Theme
     public static readonly Color Muted = Color.FromArgb(0xD5, 0xDC, 0xE8);
     public static readonly Color Error = Color.FromArgb(0xFF, 0x7B, 0x72);
     public static readonly Color Link = Color.FromArgb(0x9E, 0xCB, 0xFF);
+    /// <summary>
+    /// Between the status bar's labels: lighter than the whole strip gradient (#636C87 → #2D313D)
+    /// so it stays visible, far quieter than the text.
+    /// </summary>
+    public static readonly Color StatusSeparator = Color.FromArgb(0x85, 0x8F, 0xA6);
+    /// <summary>The status bar's network progress: black track, yellow-green fill inside it.</summary>
+    public static readonly Color NetProgressBack = Color.Black;
+    public static readonly Color NetProgress = Color.YellowGreen;
     /// <summary>Behind the control panel while it loads; black like the page and the log (ui/src/styles.css --color-code).</summary>
     public static readonly Color PanelBack = Color.Black;
     /// <summary>Main foreground colour of the web panels, also used for the title-bar pane icons.</summary>

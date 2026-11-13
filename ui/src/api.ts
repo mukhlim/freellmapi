@@ -7,6 +7,13 @@ export type ServerState = 'stopped' | 'starting' | 'running' | 'external' | 'cra
 // Contracts.cs: StateDto.
 export type LauncherState = {
   version: string;
+  // The FreeLLMAPI release the checkout is at, from its git tags ("v0.16.27", "v0.16.27+1"); null without tags.
+  upstreamVersion: string | null;
+  // From the hourly background fetch or the last Check update (MainForm.Updates.cs): how many
+  // commits upstream's branch is ahead, the release it is at while ahead, and when it was fetched.
+  latestVersion: string | null;
+  updateBehind: number;
+  updateCheckedAt: string | null;
   state: ServerState;
   title: string;
   detail: string;
@@ -22,6 +29,10 @@ export type LauncherState = {
   anthropicUrl: string;
   dashboardUrl: string;
   lanUrl: string | null;
+  // The Server tab's status display: round trip to /v1 at the last health check (null when it
+  // did not answer), and Windows' internet status (null when it cannot tell).
+  apiMs: number | null;
+  internet: boolean | null;
   nodeVersion: string | null;
   nodePath: string | null;
   nodeSupported: boolean;
@@ -41,7 +52,8 @@ export type LauncherState = {
 export type OpResult = { ok: boolean; error: string | null; needsBuild: boolean; restartSuggested: boolean; message: string | null; serviceApply: boolean };
 export type Settings = { repoPath: string; nodePath: string; port: number; allowLan: boolean; autoStartServer: boolean; runAtLogin: boolean };
 export type NodeInfo = { found: boolean; path: string | null; version: string | null; supported: boolean };
-export type UpdateCheck = { ok: boolean; error: string | null; behind: number; commits: string[] };
+// current: the release the checkout is at; latest: the one upstream's branch is at.
+export type UpdateCheck = { ok: boolean; error: string | null; behind: number; commits: string[]; current: string | null; latest: string | null };
 export type PathResult = { path: string | null };
 export type LogEntry = { time: string; message: string };
 // seq is assigned here, in arrival order, so rows keep a stable key while old ones scroll off.

@@ -106,6 +106,24 @@ internal sealed class ServerController
         return process.ExitCode;
     }
 
+    /// <summary>
+    /// Round trip to the OpenAI-compatible API (/v1/models) in ms, or null when it does not
+    /// answer. Without a key it answers 401, which still means the API layer is up.
+    /// </summary>
+    public static async Task<int?> ProbeApiAsync(int port)
+    {
+        var watch = Stopwatch.StartNew();
+        try
+        {
+            using var response = await Http.GetAsync($"http://127.0.0.1:{port}/v1/models", HttpCompletionOption.ResponseHeadersRead);
+            return (int)response.StatusCode < 500 ? (int)watch.ElapsedMilliseconds : null;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     public static async Task<bool> PingAsync(int port)
     {
         try

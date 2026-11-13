@@ -121,7 +121,7 @@ internal sealed class TrayPopup : Form
             && int.TryParse(w, out int width) && int.TryParse(h, out int height)
             && width is > 0 and <= 2000 && height is > 0 and <= 2000)
             return new Size(width, height);
-        return new Size(272 * DeviceDpi / 96, 300 * DeviceDpi / 96);
+        return new Size(272 * DeviceDpi / 96, 340 * DeviceDpi / 96);
     }
 
     protected override CreateParams CreateParams

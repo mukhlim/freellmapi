@@ -24,6 +24,9 @@ internal sealed partial class MainForm
     private ServerState? _state;
     private string? _nodePath;
     private string? _nodeVersion;
+    private string? _upstreamVersion; // The FreeLLMAPI release the checkout is at, e.g. "v0.16.27+1".
+    private int? _apiMs;              // Round trip to /v1 at the last health check; null when it did not answer.
+    private bool? _internet;          // Windows' internet status at the last health check.
     private bool _logVisible;
 
     private bool Busy => _operation != null;
@@ -146,9 +149,15 @@ internal sealed partial class MainForm
         BeginInvoke(async () =>
         {
             OpResult result;
-            try { result = await work(); }
+            try
+            {
+                await WaitForBackgroundFetchAsync();
+                result = await work();
+            }
             catch (Exception ex) { result = OpResult.Fail(ex.Message); }
             _operation = null;
+            ResolveUpstream();
+            await ReadUpdateStatusAsync(announce: false);
             if (!result.Ok) Log("Failed: " + result.Error);
             PublishOperation(new OperationDto(name, result.Ok ? "succeeded" : "failed", result.Ok ? result.Message : result.Error));
             await RefreshStateAsync();
@@ -187,6 +196,7 @@ internal sealed partial class MainForm
         await RefreshStateAsync();
         try
         {
+            await WaitForBackgroundFetchAsync();
             Log("$ git fetch");
             if (await _server.RunCommandAsync(repo, _nodePath, "git fetch --quiet") != 0)
                 return new UpdateCheckDto(false, "git fetch failed. Cek internet connection dan log.", 0, []);
@@ -196,8 +206,15 @@ internal sealed partial class MainForm
             var commits = new List<string>();
             if (behind > 0)
                 await _server.RunCommandAsync(repo, _nodePath, "git log --oneline --no-decorate -n 12 HEAD..@{u}", commits);
-            Log(behind == 0 ? "Sudah up to date." : $"Ada {behind} commit baru.");
-            return new UpdateCheckDto(true, null, behind, [.. commits]);
+            ResolveUpstream();
+            string? latest = behind > 0 ? Locator.UpstreamVersion(repo, "@{u}") : _upstreamVersion;
+            _updateCheckedAt = DateTimeOffset.Now;
+            _nextUpdateCheck = DateTimeOffset.Now + UpdateCheckEvery;
+            ApplyUpdateStatus(behind, latest, announce: false); // The dialog shows it already.
+            Log(behind == 0
+                ? $"Sudah up to date ({_upstreamVersion ?? "no version tag"})."
+                : $"Ada {behind} commit baru: {_upstreamVersion ?? "?"} → {latest ?? "?"}.");
+            return new UpdateCheckDto(true, null, behind, [.. commits], _upstreamVersion, latest);
         }
         finally
         {
@@ -454,6 +471,8 @@ internal sealed partial class MainForm
             Log("Failed to set autostart: " + ex.Message);
         }
         ResolveNode();
+        ResolveUpstream();
+        await ReadUpdateStatusAsync(announce: false);
         Log("Settings saved.");
         await RefreshStateAsync();
 
@@ -510,6 +529,9 @@ internal sealed partial class MainForm
             case "browser":
                 OpenInBrowser();
                 return OpResult.Success;
+            case "release":
+                OpenCurrentRelease();
+                return OpResult.Success;
             case "folder" when Locator.IsRepo(repo):
                 Shell.Open(repo);
                 return OpResult.Success;
@@ -542,6 +564,14 @@ internal sealed partial class MainForm
                 + (Locator.IsSupportedNode(_nodeVersion) ? "" : " — NOT SUPPORTED, butuh >=20.18 dan <25"));
     }
 
+    /// <summary>Reads which FreeLLMAPI release the checkout is at; after start, a pull or a settings change.</summary>
+    private void ResolveUpstream()
+    {
+        string? version = Locator.IsRepo(_settings.RepoPath) ? Locator.UpstreamVersion(_settings.RepoPath) : null;
+        if (version != _upstreamVersion && version != null) Log($"FreeLLMAPI {version}");
+        _upstreamVersion = version;
+    }
+
     // ───────────────────────────── State ─────────────────────────────
 
     private async Task RefreshStateAsync()
@@ -552,6 +582,9 @@ internal sealed partial class MainForm
         {
             RefreshService();
             bool alive = await ServerController.PingAsync(CurrentPort);
+            // For the Server tab's status display.
+            _apiMs = alive ? await ServerController.ProbeApiAsync(CurrentPort) : null;
+            _internet = NetworkStatus.Internet();
             ApplyState(
                 Busy ? ServerState.Busy
                 : ServiceMode ? ServiceState(alive)
@@ -598,6 +631,10 @@ internal sealed partial class MainForm
         bool repoOk = Locator.IsRepo(_settings.RepoPath);
         return new StateDto(
             Version: AppVersion,
+            UpstreamVersion: _upstreamVersion,
+            LatestVersion: _latestVersion,
+            UpdateBehind: _behind,
+            UpdateCheckedAt: _updateCheckedAt,
             State: state.ToString().ToLowerInvariant(),
             Title: title,
             Detail: detail,
@@ -613,6 +650,8 @@ internal sealed partial class MainForm
             AnthropicUrl: $"http://localhost:{CurrentPort}",
             DashboardUrl: DashboardUrl,
             LanUrl: CurrentAllowLan && Shell.LanAddress() is { } ip ? $"http://{ip}:{CurrentPort}" : null,
+            ApiMs: _apiMs,
+            Internet: _internet,
             NodeVersion: _nodeVersion,
             NodePath: _nodePath,
             NodeSupported: _nodeVersion != null && Locator.IsSupportedNode(_nodeVersion),

@@ -75,9 +75,12 @@ internal sealed partial class MainForm : KryptonForm
         ImageScaling = ToolStripItemImageScaling.None,
         TextImageRelation = TextImageRelation.ImageBeforeText,
     };
-    private readonly ToolStripStatusLabel _statusDetail = new() { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
-    private readonly ToolStripStatusLabel _bindInfo = new() { BorderSides = ToolStripStatusLabelBorderSides.Left };
-    private readonly ToolStripStatusLabel _nodeInfo = new() { BorderSides = ToolStripStatusLabelBorderSides.Left };
+    // Sized to its text: the network progress after it takes the rest of the strip.
+    private readonly ToolStripStatusLabel _statusDetail = new() { TextAlign = ContentAlignment.MiddleLeft };
+    // Separated by a dim line drawn on their left edge (SeparateStatusLabel).
+    private readonly PaintedStatusLabel _upstreamInfo = new();
+    private readonly PaintedStatusLabel _bindInfo = new();
+    private readonly PaintedStatusLabel _nodeInfo = new();
 
     private readonly NotifyIcon _tray = new();
     private TrayClicks? _trayClicks;
@@ -233,7 +236,27 @@ internal sealed partial class MainForm : KryptonForm
         _statusDetail.ActiveLinkColor = Color.White;
         _statusDetail.LinkBehavior = LinkBehavior.HoverUnderline;
         _statusDetail.Click += (_, _) => { if (_statusDetail.IsLink) OpenInBrowser(); };
-        _statusBar.Items.AddRange([_statusText, _statusDetail, _bindInfo, _nodeInfo]);
+        BuildNetProgress();
+        _statusBar.Items.AddRange([_statusText, _statusDetail, _netProgress, _upstreamInfo, _bindInfo, _nodeInfo]);
+        foreach (var label in new[] { _upstreamInfo, _bindInfo, _nodeInfo }) SeparateStatusLabel(label);
+    }
+
+    /// <summary>
+    /// The same space on both sides of the text, and a 1px dim line on the left edge instead of
+    /// the etched border, whose light half stood out on the dark strip.
+    /// </summary>
+    private void SeparateStatusLabel(PaintedStatusLabel label)
+    {
+        int pad = LogicalToDeviceUnits(7);
+        label.BorderSides = ToolStripStatusLabelBorderSides.None;
+        label.Padding = new Padding(pad, 0, pad, 0);
+        label.Margin = new Padding(0, label.Margin.Top, 0, label.Margin.Bottom);
+        label.AfterPaint += (_, e) =>
+        {
+            int inset = LogicalToDeviceUnits(4);
+            using var pen = new Pen(Theme.StatusSeparator);
+            e.Graphics.DrawLine(pen, 0, inset, 0, label.Height - inset - 1);
+        };
     }
 
     // ───────────────────────────── Lifecycle ─────────────────────────────
@@ -264,6 +287,7 @@ internal sealed partial class MainForm : KryptonForm
         ListenForShellRequests();
         Log($"FreeLLMAPI Launcher {AppVersion}");
         ResolveNode();
+        ResolveUpstream();
         Log(Locator.IsRepo(_settings.RepoPath)
             ? $"Folder: {_settings.RepoPath}"
             : "Folder FreeLLMAPI belum di-set. Buka Settings untuk memilihnya.");
@@ -288,6 +312,7 @@ internal sealed partial class MainForm : KryptonForm
         _bundledServiceHash = ServiceSetup.FileHash(ServiceSetup.BundledExe);
         await RefreshStateAsync();
         _healthTimer.Start();
+        await StartUpdateChecksAsync();
         if (Visible) await StartPanelsAsync();
 
         // An installed service starts with Windows instead.
@@ -393,6 +418,7 @@ internal sealed partial class MainForm : KryptonForm
         _exiting = true;
         _trayPopup.Dismiss();
         _healthTimer.Stop();
+        _updateTimer.Stop();
         // Only the node the launcher runs itself; an installed service keeps running.
         await _server.StopAsync();
         _serviceLog.Dispose();
@@ -495,6 +521,7 @@ internal sealed partial class MainForm : KryptonForm
         _statusDetail.Text = detail;
         _statusDetail.IsLink = state is ServerState.Running or ServerState.External;
         _bindInfo.Text = (ServiceMode ? "Service · " : CurrentAllowLan ? "LAN · " : "Local · ") + $"{CurrentHost}:{CurrentPort}";
+        ShowUpdateStatus();
         _nodeInfo.Text = _nodeVersion != null ? $"Node v{_nodeVersion}" : "Node not found";
         _tray.Icon = TrayIconFor(state);
         _tray.Text = $"FreeLLMAPI — {title}".Length > 63 ? "FreeLLMAPI" : $"FreeLLMAPI — {title}";
@@ -573,6 +600,8 @@ internal sealed partial class MainForm : KryptonForm
                 OpenExternal(e.Uri);
             };
             core.ProcessFailed += (_, e) => Log($"WebView2 process error: {e.ProcessFailedKind}");
+            try { await WatchDashboardNetworkAsync(core); }
+            catch (Exception ex) { Log("Network progress unavailable: " + ex.Message); }
             // Keeps autofill from putting a non-login pair (Cloudflare Account ID + token) into Sign in.
             await core.AddScriptToExecuteOnDocumentCreatedAsync(DashboardLoginGuard.Script);
             core.WebMessageReceived += OnDashboardWebMessage;
@@ -599,7 +628,40 @@ internal sealed partial class MainForm : KryptonForm
     private bool IsLocalDashboardUrl(string uri) =>
         uri.StartsWith("data:", StringComparison.OrdinalIgnoreCase)
         || uri.StartsWith("about:", StringComparison.OrdinalIgnoreCase)
-        || IsServedDashboardUrl(uri);
+        || IsServedDashboardUrl(uri)
+        || IsReleasesUrl(uri);
+
+    /// <summary>FreeLLMAPI's GitHub releases; the version in Maintenance links to its own release there.</summary>
+    internal const string ReleasesUrl = "https://github.com/tashfeenahmed/freellmapi/releases";
+
+    /// <summary>
+    /// The releases list or one release: the only outside pages the dashboard pane shows. Any
+    /// other link on them goes to the real browser, as on the dashboard.
+    /// </summary>
+    private static bool IsReleasesUrl(string uri) =>
+        Uri.TryCreate(uri, UriKind.Absolute, out var parsed)
+        && parsed.Scheme == "https"
+        && parsed.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+        && (parsed.AbsolutePath.TrimEnd('/').Equals("/tashfeenahmed/freellmapi/releases", StringComparison.OrdinalIgnoreCase)
+            || parsed.AbsolutePath.StartsWith("/tashfeenahmed/freellmapi/releases/", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Shows the GitHub release of the version the checkout is at ("v0.16.28+4" → tag v0.16.28),
+    /// or the releases list without one, in the dashboard pane (the browser when the pane isn't there).
+    /// </summary>
+    private void OpenCurrentRelease()
+    {
+        string? tag = _upstreamVersion?.Split('+')[0];
+        string url = tag is { Length: > 0 } ? $"{ReleasesUrl}/tag/{Uri.EscapeDataString(tag)}" : ReleasesUrl;
+        if (!_dashboardReady)
+        {
+            OpenExternal(url);
+            return;
+        }
+        ShowWindow();
+        _dashboard.CoreWebView2.Navigate(url);
+        _dashboard.Focus();
+    }
 
     /// <summary>A page the FreeLLMAPI server itself served (not a launcher placeholder).</summary>
     private bool IsServedDashboardUrl(string uri) =>

@@ -107,9 +107,12 @@ internal sealed partial class MainForm
 
     private Microsoft.Web.WebView2.Core.CoreWebView2? ShownCore() => _dashboardReady ? _dashboard.CoreWebView2 : null;
 
-    /// <summary>The FreeLLMAPI page the dashboard is on, or null while it shows the launcher's placeholder.</summary>
+    /// <summary>
+    /// The page the dashboard pane is on (a FreeLLMAPI page or its GitHub releases), or null while
+    /// it shows the launcher's placeholder.
+    /// </summary>
     private string? DashboardPageUrl() =>
-        ShownCore()?.Source is { Length: > 0 } source && IsServedDashboardUrl(source) ? source : null;
+        ShownCore()?.Source is { Length: > 0 } source && (IsServedDashboardUrl(source) || IsReleasesUrl(source)) ? source : null;
 
     private void SyncNavBar()
     {
@@ -128,10 +131,11 @@ internal sealed partial class MainForm
     /// <summary>Enter in the address: a full URL, or a path on the dashboard (e.g. /keys).</summary>
     private void NavigateFromAddress()
     {
-        if (ShownCore() is not { } core || DashboardPageUrl() is not { } current) return;
+        if (ShownCore() is not { } core || DashboardPageUrl() is null) return;
         string typed = _navAddress!.Text.Trim();
         if (typed.Length == 0) { SyncNavBar(); return; }
-        var origin = new Uri(current).GetLeftPart(UriPartial.Authority);
+        // Paths are the dashboard's, also while the pane shows the releases on GitHub.
+        var origin = new Uri(DashboardUrl).GetLeftPart(UriPartial.Authority);
         string target = typed.StartsWith('/') ? origin + typed
             : Uri.TryCreate(typed, UriKind.Absolute, out var abs) && abs.Scheme is "http" or "https" ? abs.ToString()
             : Uri.TryCreate("http://" + typed, UriKind.Absolute, out var bare) && bare.Host.Contains('.') ? bare.ToString()
