@@ -37,6 +37,15 @@ internal sealed partial class MainForm
         }
     }
 
+    /// <summary>
+    /// A gap between groups of title-bar buttons (account | panes | window size): a disabled ButtonSpec with a transparent image,
+    /// so it takes room but shows nothing, has no hover and takes no click.
+    /// </summary>
+    private ButtonSpecAny TitleBarSpacer() => new()
+    {
+        Edge = PaletteRelativeEdgeAlign.Far, Enabled = ButtonEnabled.False, Image = new Bitmap(LogicalToDeviceUnits(6), LogicalToDeviceUnits(16)),
+    };
+
     /// <summary>Four corners pointing outward.</summary>
     private Bitmap FillIcon()
     {
