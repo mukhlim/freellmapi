@@ -106,7 +106,7 @@
   border-top: 4px solid transparent;
   scroll-snap-type: y mandatory;
   display: grid;
-  grid-template-columns: max-content fit-content(22ch) minmax(0, 1fr);
+  grid-template-columns: max-content fit-content(12ch) minmax(0, 1fr);
   column-gap: 12px;
   align-content: start;
 }
