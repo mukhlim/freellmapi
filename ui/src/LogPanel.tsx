@@ -16,15 +16,41 @@ function tone(message: string) {
   return 'text-silver';
 }
 
+/** The source column: the first [tag] of the line; the rest is the message. */
+const SOURCE = /^(\[[^\]\n]{1,40}\])\s*/;
+function splitSource(message: string): [string, string] {
+  const m = SOURCE.exec(message);
+  return m ? [m[1]!, message.slice(m[0].length)] : ['', message];
+}
+
+/** Where a row starts in the scrolled content, in fractional pixels (offsetTop rounds; at 125% rows sit between pixels). */
+const rowTop = (el: HTMLElement, row: Element) => row.getBoundingClientRect().top - el.getBoundingClientRect().top - el.clientTop + el.scrollTop;
+
+/** The first row that starts at or below `y` (binary search: the rows are in order), or -1. */
+function rowAt(el: HTMLElement, y: number) {
+  const rows = el.children;
+  let lo = 0;
+  let hi = rows.length - 1;
+  let found = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (rowTop(el, rows[mid]!) >= y - 0.5) {
+      found = mid;
+      hi = mid - 1;
+    } else lo = mid + 1;
+  }
+  return found;
+}
+
 /**
- * Whole rows only: the log scrolls a row at a time (three per wheel notch, as Windows scrolls text) and never shows a
- * row cut in half. A row is about 19px and the gap at the top about 4px, both rounded to whole screen pixels (at 125%
- * or 130% scaling 19px is not a whole number of them and the rows would drift). The gap is a border, not padding:
- * padding scrolls with the rows and would leave a sliver of the row above in it. The box is sized to the gap, a whole
- * number of rows and the horizontal scroll bar; what is left under it in the panel stays empty.
+ * Whole rows only: the log scrolls a row at a time (three per wheel notch, as Windows scrolls text; a wrapped row counts
+ * as one) and never shows a row cut in half at the top. Every text line is about 19px and the gap at the top about 4px,
+ * both rounded to whole screen pixels (at 125% or 130% scaling 19px is not a whole number of them and the rows would
+ * drift); the box is the gap and a whole number of lines, and what is left under it in the panel stays empty. The gap is
+ * a border, not padding: padding scrolls with the rows and would leave a sliver of the row above in it. Under the last
+ * row there is just enough room that the end of the log also starts on a row, so the top row is whole there too.
  */
 function useWholeRows(box: RefObject<HTMLDivElement | null>, body: RefObject<HTMLDivElement | null>, lines: unknown) {
-  const metrics = useRef({ row: 19, pad: 4 });
   const fit = () => {
     const outer = box.current;
     const el = body.current;
@@ -32,13 +58,18 @@ function useWholeRows(box: RefObject<HTMLDivElement | null>, body: RefObject<HTM
     const dpr = devicePixelRatio || 1;
     const row = Math.round(19 * dpr) / dpr;
     const pad = Math.round(4 * dpr) / dpr;
-    metrics.current = { row, pad };
     el.style.setProperty('--row', `${row}px`);
     el.style.borderTopWidth = `${pad}px`;
-    const bar = Math.max(0, el.offsetHeight - el.clientHeight - pad); // the horizontal scroll bar
-    const rows = Math.max(1, Math.floor((outer.clientHeight - pad - bar) / row));
-    const height = `${pad + rows * row + bar}px`;
+    const count = Math.max(1, Math.floor((outer.clientHeight - pad) / row));
+    const height = `${pad + count * row}px`;
     if (el.style.height !== height) el.style.height = height;
+    const kept = el.scrollTop;
+    const wasAtEnd = kept + el.clientHeight >= el.scrollHeight - 24;
+    el.style.paddingBottom = '0px';
+    const end = el.scrollHeight - el.clientHeight;
+    const first = end > 0 ? rowAt(el, end) : -1;
+    if (first > 0) el.style.paddingBottom = `${Math.max(0, rowTop(el, el.children[first]!) - end)}px`;
+    el.scrollTop = wasAtEnd ? el.scrollHeight : kept; // rows that rewrap on a resize must not lose the end of the log
   };
   useLayoutEffect(fit, [lines]);
   useEffect(() => {
@@ -50,9 +81,10 @@ function useWholeRows(box: RefObject<HTMLDivElement | null>, body: RefObject<HTM
     const wheel = (event: WheelEvent) => {
       if (event.ctrlKey || event.shiftKey || !event.deltaY) return;
       event.preventDefault();
-      const { row } = metrics.current;
       const step = event.deltaMode === 1 ? Math.round(event.deltaY) : Math.sign(event.deltaY) * 3;
-      el.scrollTop = (Math.round(el.scrollTop / row) + step) * row;
+      const now = Math.max(0, rowAt(el, el.scrollTop));
+      const next = el.children[Math.min(el.children.length - 1, Math.max(0, now + step))];
+      if (next) el.scrollTop = rowTop(el, next);
     };
     el.addEventListener('wheel', wheel, { passive: false });
     return () => {
@@ -110,10 +142,10 @@ export function LogPanel({ kind }: { kind: LogKind }) {
             const el = event.currentTarget;
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
           }}
-          className="log-rows overflow-auto bg-black px-3 font-mono text-[12px] select-text"
+          className="log-rows overflow-x-hidden overflow-y-auto bg-black px-3 font-mono text-[12px] select-text"
         >
           {lines.length === 0 ? (
-            <div className="text-fg-3">{kind === 'models' ? 'Belum ada log model atau routing.' : 'Belum ada log.'}</div>
+            <div className="col-span-full text-fg-3">{kind === 'models' ? 'Belum ada log model atau routing.' : 'Belum ada log.'}</div>
           ) : (
             lines.map(line => <Line key={line.seq} line={line} />)
           )}
@@ -123,11 +155,17 @@ export function LogPanel({ kind }: { kind: LogKind }) {
   );
 }
 
+// Time, source and message columns, lined up across the rows (subgrid in styles.css); a long message wraps in its column.
 function Line({ line }: { line: LogLine }) {
+  const [source, message] = splitSource(line.message);
+  const tint = tone(line.message);
   return (
-    <div className="log-row flex gap-3 whitespace-pre">
-      <span className="text-fg-3/70">{timeFormat.format(new Date(line.time))}</span>
-      <span className={tone(line.message)}>{line.message}</span>
+    <div className="log-row">
+      <span className="whitespace-nowrap text-fg-3/70">{timeFormat.format(new Date(line.time))}</span>
+      <span className={`log-src ${tint}`} data-launcher-title={source || undefined}>
+        {source}
+      </span>
+      <span className={`log-msg ${tint}`}>{message}</span>
     </div>
   );
 }

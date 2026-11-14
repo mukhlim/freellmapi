@@ -97,16 +97,34 @@
   }
 }
 
-/* LogPanel.tsx: whole rows only. --row and the top border width are set from script, rounded to screen pixels. */
+/* LogPanel.tsx: time, source and message columns lined up across every row (subgrid); a long message wraps in its own
+   column, so there is no horizontal scrolling. Whole rows only: --row and the top border width are set from script,
+   rounded to screen pixels. */
 .log-rows {
   --row: 19px;
   line-height: var(--row);
   border-top: 4px solid transparent;
   scroll-snap-type: y mandatory;
+  display: grid;
+  grid-template-columns: max-content fit-content(22ch) minmax(0, 1fr);
+  column-gap: 12px;
+  align-content: start;
 }
 .log-rows > .log-row {
-  height: var(--row);
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
   scroll-snap-align: start;
+}
+.log-rows .log-src {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.log-rows .log-msg {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 @layer components {
