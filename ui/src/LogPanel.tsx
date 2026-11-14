@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { Check as CheckIcon, Copy, ScrollText, Trash2, X } from 'lucide-react';
 import { post, useLauncher, type LogLine } from './api';
 
@@ -16,13 +16,61 @@ function tone(message: string) {
   return 'text-silver';
 }
 
+/**
+ * Whole rows only: the log scrolls a row at a time (three per wheel notch, as Windows scrolls text) and never shows a
+ * row cut in half. A row is about 19px and the gap at the top about 4px, both rounded to whole screen pixels (at 125%
+ * or 130% scaling 19px is not a whole number of them and the rows would drift). The gap is a border, not padding:
+ * padding scrolls with the rows and would leave a sliver of the row above in it. The box is sized to the gap, a whole
+ * number of rows and the horizontal scroll bar; what is left under it in the panel stays empty.
+ */
+function useWholeRows(box: RefObject<HTMLDivElement | null>, body: RefObject<HTMLDivElement | null>, lines: unknown) {
+  const metrics = useRef({ row: 19, pad: 4 });
+  const fit = () => {
+    const outer = box.current;
+    const el = body.current;
+    if (!outer || !el) return;
+    const dpr = devicePixelRatio || 1;
+    const row = Math.round(19 * dpr) / dpr;
+    const pad = Math.round(4 * dpr) / dpr;
+    metrics.current = { row, pad };
+    el.style.setProperty('--row', `${row}px`);
+    el.style.borderTopWidth = `${pad}px`;
+    const bar = Math.max(0, el.offsetHeight - el.clientHeight - pad); // the horizontal scroll bar
+    const rows = Math.max(1, Math.floor((outer.clientHeight - pad - bar) / row));
+    const height = `${pad + rows * row + bar}px`;
+    if (el.style.height !== height) el.style.height = height;
+  };
+  useLayoutEffect(fit, [lines]);
+  useEffect(() => {
+    const outer = box.current;
+    const el = body.current;
+    if (!outer || !el) return;
+    const observer = new ResizeObserver(fit);
+    observer.observe(outer);
+    const wheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.shiftKey || !event.deltaY) return;
+      event.preventDefault();
+      const { row } = metrics.current;
+      const step = event.deltaMode === 1 ? Math.round(event.deltaY) : Math.sign(event.deltaY) * 3;
+      el.scrollTop = (Math.round(el.scrollTop / row) + step) * row;
+    };
+    el.addEventListener('wheel', wheel, { passive: false });
+    return () => {
+      observer.disconnect();
+      el.removeEventListener('wheel', wheel);
+    };
+  }, []);
+}
+
 // Each native log tab has its own view and scroll position, backed by the same live log.
 export function LogPanel({ kind }: { kind: LogKind }) {
   const all = useLauncher(store => store.lines);
   const lines = useMemo(() => all.filter(line => isModelLine(line.message) === (kind === 'models')), [all, kind]);
+  const box = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const stick = useRef(true); // Follow new lines unless the user scrolled up to read.
   const [copied, setCopied] = useState(false);
+  useWholeRows(box, body, lines);
 
   useLayoutEffect(() => {
     const el = body.current;
@@ -55,14 +103,14 @@ export function LogPanel({ kind }: { kind: LogKind }) {
           </button>
         </div>
       </div>
-      <div className="min-h-0 flex-1">
+      <div ref={box} className="min-h-0 flex-1 bg-black">
         <div
           ref={body}
           onScroll={event => {
             const el = event.currentTarget;
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
           }}
-          className="h-full overflow-auto bg-black px-3 py-2 font-mono text-[12px] leading-[1.55] select-text"
+          className="log-rows overflow-auto bg-black px-3 font-mono text-[12px] select-text"
         >
           {lines.length === 0 ? (
             <div className="text-fg-3">{kind === 'models' ? 'Belum ada log model atau routing.' : 'Belum ada log.'}</div>
@@ -77,7 +125,7 @@ export function LogPanel({ kind }: { kind: LogKind }) {
 
 function Line({ line }: { line: LogLine }) {
   return (
-    <div className="flex gap-3 whitespace-pre">
+    <div className="log-row flex gap-3 whitespace-pre">
       <span className="text-fg-3/70">{timeFormat.format(new Date(line.time))}</span>
       <span className={tone(line.message)}>{line.message}</span>
     </div>

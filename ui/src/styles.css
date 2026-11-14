@@ -97,33 +97,16 @@
   }
 }
 
-/* Hud.tsx: the status ring's turning parts, around the 240×240 view box's centre. */
-@keyframes hud-turn {
-  to {
-    transform: rotate(360deg);
-  }
+/* LogPanel.tsx: whole rows only. --row and the top border width are set from script, rounded to screen pixels. */
+.log-rows {
+  --row: 19px;
+  line-height: var(--row);
+  border-top: 4px solid transparent;
+  scroll-snap-type: y mandatory;
 }
-.hud .hud-spin,
-.hud .hud-spin-slow,
-.hud .hud-spin-back {
-  transform-box: view-box;
-  transform-origin: 120px 120px;
-}
-.hud .hud-spin {
-  animation: hud-turn 24s linear infinite;
-}
-.hud .hud-spin-slow {
-  animation: hud-turn 60s linear infinite;
-}
-.hud .hud-spin-back {
-  animation: hud-turn 40s linear infinite reverse;
-}
-@media (prefers-reduced-motion: reduce) {
-  .hud .hud-spin,
-  .hud .hud-spin-slow,
-  .hud .hud-spin-back {
-    animation: none;
-  }
+.log-rows > .log-row {
+  height: var(--row);
+  scroll-snap-align: start;
 }
 
 @layer components {

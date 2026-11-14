@@ -1,4 +1,58 @@
+import { useEffect, useRef } from 'react';
 import { useLauncher, type LauncherState } from './api';
+
+// The ring's own clock, in seconds: it only advances while frames are drawn, and by at most 0.1 s a frame. When the
+// window stalls or is hidden the motion stops and carries on from the same place, instead of jumping ahead the way a
+// CSS animation does; kept in sessionStorage so a reload of the tab does not send it back to zero either.
+const CLOCK_KEY = 'hud-clock';
+let hudClock: number | null = null; // read from sessionStorage on first use (tests import this file without a DOM)
+const saveClock = () => {
+  try {
+    if (hudClock !== null) sessionStorage.setItem(CLOCK_KEY, String(hudClock));
+  } catch {
+    /* no storage: start from zero next time */
+  }
+};
+const saveWhenHidden = () => document.hidden && saveClock();
+
+/** Turns the three moving parts from one clock: degrees per second for the accent arcs, the dashed ring and the core. */
+function useHudMotion() {
+  const slow = useRef<SVGGElement>(null);
+  const back = useRef<SVGCircleElement>(null);
+  const core = useRef<SVGGElement>(null);
+  useEffect(() => {
+    if (hudClock === null) {
+      try {
+        hudClock = Number(sessionStorage.getItem(CLOCK_KEY)) || 0;
+      } catch {
+        hudClock = 0;
+      }
+    }
+    const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+    addEventListener('pagehide', saveClock);
+    document.addEventListener('visibilitychange', saveWhenHidden);
+    let last: number | null = null;
+    let frame = requestAnimationFrame(function tick(now) {
+      frame = requestAnimationFrame(tick);
+      let t = hudClock ?? 0;
+      if (last !== null && !reduceMotion.matches) t += Math.min(Math.max((now - last) / 1000, 0), 0.1);
+      hudClock = t;
+      last = now;
+      const turn = (el: SVGElement | null, degPerSec: number) =>
+        el?.setAttribute('transform', `rotate(${((t * degPerSec) % 360).toFixed(3)} ${C} ${C})`);
+      turn(slow.current, 6); // once a minute
+      turn(back.current, -9); // the other way, once in 40 s
+      turn(core.current, 15); // once in 24 s
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      removeEventListener('pagehide', saveClock);
+      document.removeEventListener('visibilitychange', saveWhenHidden);
+      saveClock();
+    };
+  }, []);
+  return { slow, back, core };
+}
 
 // A Jarvis-style status ring for the Server tab: four arcs (server, API, network, LAN), each in
 // the colour of its status, a glowing dot per arc on the inner ring, and a slowly turning core.
@@ -86,6 +140,7 @@ export function Hud() {
   const online = counted.filter(item => item.status === 'on').length;
   const verdict = online === counted.length ? 'ONLINE' : online === 0 ? 'OFFLINE' : 'DEGRADED';
   const verdictColor = verdict === 'ONLINE' ? 'text-accent-2' : verdict === 'OFFLINE' ? 'text-bad' : 'text-warn';
+  const motion = useHudMotion();
 
   return (
     // Shrinks (down to min-h) when the panel is short, after the sections below have folded.
@@ -120,7 +175,7 @@ export function Hud() {
         </g>
 
         {/* Turning blue accent arcs just inside the ticks. */}
-        <g className="hud-spin-slow" fill="none" stroke="#4ea3d8" strokeWidth="2.2" strokeLinecap="round">
+        <g ref={motion.slow} fill="none" stroke="#4ea3d8" strokeWidth="2.2" strokeLinecap="round">
           <path d={arc(104, 300, 352)} />
           <path d={arc(104, 60, 118)} />
           <path d={arc(104, 160, 196)} />
@@ -152,7 +207,7 @@ export function Hud() {
         })}
 
         {/* Dashed inner ring, turning the other way, with a glowing dot per status. */}
-        <circle className="hud-spin-back" cx={C} cy={C} r={64} fill="none" stroke="#c08a4a" strokeOpacity="0.7" strokeWidth="1" strokeDasharray="3 4" />
+        <circle ref={motion.back} cx={C} cy={C} r={64} fill="none" stroke="#c08a4a" strokeOpacity="0.7" strokeWidth="1" strokeDasharray="3 4" />
         {list.map((item, i) => {
           const [x, y] = at(64, -45 + i * 90 + 45);
           const color = stroke[item.status];
@@ -165,7 +220,7 @@ export function Hud() {
         })}
 
         {/* The core: three orbits around a nucleus. */}
-        <g className="hud-spin" fill="none" stroke="#7fb6d6" strokeOpacity="0.75" strokeWidth="1">
+        <g ref={motion.core} fill="none" stroke="#7fb6d6" strokeOpacity="0.75" strokeWidth="1">
           {[0, 60, 120].map(angle => (
             <g key={angle} transform={`rotate(${angle} ${C} ${C})`}>
               <ellipse cx={C} cy={C} rx={44} ry={15} />
