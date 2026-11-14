@@ -15,11 +15,81 @@ const saveClock = () => {
 };
 const saveWhenHidden = () => document.hidden && saveClock();
 
-/** Turns the three moving parts from one clock: degrees per second for the accent arcs, the dashed ring and the core. */
-function useHudMotion() {
+const ATOM_COLOR: Record<Status, string> = { on: '#43a047', wait: '#f9a825', bad: '#e53935', off: '#9e9e9e', disabled: '#4a5670' };
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const svgEl = (tag: string, attrs: Record<string, string | number>) => {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+  return e;
+};
+type Atom = { orbits: { g: SVGElement; halo: SVGElement; ring: SVGElement; dot: SVGElement }[]; nucleus: SVGElement; spheres: SVGElement[] };
+
+/** The atom's parts, built once inside its (otherwise empty) group: React never renders children there. */
+function buildAtom(host: SVGGElement): Atom {
+  const orbits = [0, 1, 2, 3].map(() => {
+    const ellipse = svgEl('ellipse', { cx: 0, cy: 0, rx: 46, ry: 16, fill: 'none', stroke: '#7fb6d6', 'stroke-opacity': 0.55, 'stroke-width': 1 });
+    const halo = svgEl('circle', { r: 5.5, filter: 'url(#hud-blur)' });
+    const ring = svgEl('circle', { r: 3.6, fill: 'none', 'stroke-width': 1 });
+    const dot = svgEl('circle', { r: 2.2 });
+    const g = svgEl('g', {});
+    g.append(ellipse, halo, ring, dot);
+    return { g, halo, ring, dot };
+  });
+  const nucleus = svgEl('g', {});
+  const spheres = Array.from({ length: 7 }, (_, k) => svgEl('circle', { r: 5.2, fill: `url(#hud-${k % 2 === 0 ? 'cool' : 'warm'})` }));
+  host.replaceChildren(...orbits.map(o => o.g), svgEl('circle', { cx: C, cy: C, r: 22, fill: 'url(#hud-nucleus)' }), nucleus);
+  return { orbits, nucleus, spheres };
+}
+
+/**
+ * The atom, as in OmniRouter: one tilted orbit per part, the orbits precessing slowly, each with an electron in its part's
+ * colour that runs along it while the part is up (still while it is down), round a nucleus of seven shaded spheres turning
+ * slowly, the ones behind drawn first.
+ */
+function drawAtom(atom: Atom, parts: Status[], t: number) {
+  const pulse = 0.5 + 0.5 * Math.sin(t * 5);
+  atom.orbits.forEach((o, i) => {
+    const part = parts[i] ?? 'off';
+    const color = ATOM_COLOR[part];
+    const moving = part === 'on' || part === 'wait';
+    o.g.setAttribute('transform', `translate(${C} ${C}) rotate(${(i * 45 + t * 4).toFixed(3)})`);
+    const phase = i * 1.7 + (moving ? t * (1.1 + i * 0.17) : 0);
+    const x = (46 * Math.cos(phase)).toFixed(2);
+    const y = (16 * Math.sin(phase)).toFixed(2);
+    for (const c of [o.halo, o.ring, o.dot]) {
+      c.setAttribute('cx', x);
+      c.setAttribute('cy', y);
+    }
+    o.halo.setAttribute('fill', color);
+    o.halo.setAttribute('opacity', String(part === 'disabled' ? 0 : part === 'wait' ? (0.25 + 0.5 * pulse).toFixed(2) : moving ? 0.6 : 0.25));
+    o.ring.setAttribute('stroke', color);
+    o.dot.setAttribute('fill', part === 'on' ? '#ffffff' : color);
+    const dim = String(part === 'disabled' ? 0.35 : 1);
+    o.ring.setAttribute('opacity', dim);
+    o.dot.setAttribute('opacity', dim);
+  });
+  const n = 8.5;
+  const placed = atom.spheres
+    .map((s, k) => {
+      if (k === 0) return { s, depth: 0, x: C, y: C };
+      const a = (((k - 1) * 60 - t * 25) * Math.PI) / 180;
+      return { s, depth: Math.sin(a), x: C + n * 0.68 * Math.cos(a), y: C + n * 0.5 * Math.sin(a) - n * 0.08 };
+    })
+    .sort((p, q) => p.depth - q.depth);
+  for (const p of placed) {
+    p.s.setAttribute('cx', p.x.toFixed(2));
+    p.s.setAttribute('cy', p.y.toFixed(2));
+  }
+  atom.nucleus.replaceChildren(...placed.map(p => p.s));
+}
+
+/** Moves the ring from one clock: the accent arcs, the dashed ring (degrees per second) and the atom, whose electrons follow `parts`. */
+function useHudMotion(parts: Status[]) {
   const slow = useRef<SVGGElement>(null);
   const back = useRef<SVGCircleElement>(null);
-  const core = useRef<SVGGElement>(null);
+  const atomHost = useRef<SVGGElement>(null);
+  const status = useRef(parts);
+  status.current = parts;
   useEffect(() => {
     if (hudClock === null) {
       try {
@@ -32,6 +102,7 @@ function useHudMotion() {
     addEventListener('pagehide', saveClock);
     document.addEventListener('visibilitychange', saveWhenHidden);
     let last: number | null = null;
+    let atom: Atom | null = null;
     let frame = requestAnimationFrame(function tick(now) {
       frame = requestAnimationFrame(tick);
       let t = hudClock ?? 0;
@@ -42,7 +113,8 @@ function useHudMotion() {
         el?.setAttribute('transform', `rotate(${((t * degPerSec) % 360).toFixed(3)} ${C} ${C})`);
       turn(slow.current, 6); // once a minute
       turn(back.current, -9); // the other way, once in 40 s
-      turn(core.current, 15); // once in 24 s
+      const host = atomHost.current;
+      if (host) drawAtom((atom ??= buildAtom(host)), status.current, t);
     });
     return () => {
       cancelAnimationFrame(frame);
@@ -51,11 +123,11 @@ function useHudMotion() {
       saveClock();
     };
   }, []);
-  return { slow, back, core };
+  return { slow, back, atomHost };
 }
 
 // A Jarvis-style status ring for the Server tab: four arcs (server, API, network, LAN), each in
-// the colour of its status, a glowing dot per arc on the inner ring, and a slowly turning core.
+// the colour of its status, a glowing dot per arc on the inner ring, and an atom whose electrons run while their part is up.
 // Everything comes from the launcher's state (health check every 2 s).
 
 type Status = 'on' | 'wait' | 'bad' | 'off' | 'disabled';
@@ -140,17 +212,26 @@ export function Hud() {
   const online = counted.filter(item => item.status === 'on').length;
   const verdict = online === counted.length ? 'ONLINE' : online === 0 ? 'OFFLINE' : 'DEGRADED';
   const verdictColor = verdict === 'ONLINE' ? 'text-accent-2' : verdict === 'OFFLINE' ? 'text-bad' : 'text-warn';
-  const motion = useHudMotion();
+  const motion = useHudMotion(list.map(item => item.status));
 
   return (
     // Shrinks (down to min-h) when the panel is short, after the sections below have folded.
     <div className="hud flex min-h-[170px] shrink flex-col items-center gap-1.5 pb-1">
       <svg viewBox="0 0 240 240" className="min-h-0 w-full max-w-[240px] flex-1 basis-[240px]" role="img" aria-label={`Status ${online}/${counted.length} ${verdict}`}>
         <defs>
-          <radialGradient id="hud-core" cx="40%" cy="35%" r="70%">
-            <stop offset="0%" stopColor="#f2d7b0" />
-            <stop offset="55%" stopColor="#b9772f" />
+          <radialGradient id="hud-warm" cx="35%" cy="30%" r="75%">
+            <stop offset="0%" stopColor="#f8e2c2" />
+            <stop offset="55%" stopColor="#c0813a" />
             <stop offset="100%" stopColor="#5b3a17" />
+          </radialGradient>
+          <radialGradient id="hud-cool" cx="35%" cy="30%" r="75%">
+            <stop offset="0%" stopColor="#dff0ff" />
+            <stop offset="55%" stopColor="#5b8fb8" />
+            <stop offset="100%" stopColor="#1d3349" />
+          </radialGradient>
+          <radialGradient id="hud-nucleus" r="50%">
+            <stop offset="0%" stopColor="#9ecbff" stopOpacity="0.45" />
+            <stop offset="100%" stopColor="#9ecbff" stopOpacity="0" />
           </radialGradient>
           <radialGradient id="hud-glow" r="50%">
             <stop offset="0%" stopColor="#9ecbff" stopOpacity="0.25" />
@@ -219,17 +300,8 @@ export function Hud() {
           );
         })}
 
-        {/* The core: three orbits around a nucleus. */}
-        <g ref={motion.core} fill="none" stroke="#7fb6d6" strokeOpacity="0.75" strokeWidth="1">
-          {[0, 60, 120].map(angle => (
-            <g key={angle} transform={`rotate(${angle} ${C} ${C})`}>
-              <ellipse cx={C} cy={C} rx={44} ry={15} />
-              <circle cx={C + 44} cy={C} r={2.3} fill="#cfe8ff" stroke="none" />
-            </g>
-          ))}
-        </g>
-        <circle cx={C} cy={C} r={11} fill="url(#hud-core)" />
-        <circle cx={C - 3} cy={C - 4} r={3.2} fill="#fff6e8" opacity="0.6" />
+        {/* The atom: drawn every frame by useHudMotion (drawAtom). */}
+        <g ref={motion.atomHost} />
       </svg>
 
       <div className={`font-mono text-[11px] tracking-[.35em] ${verdictColor}`}>
