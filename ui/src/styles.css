@@ -216,6 +216,7 @@
   }
   .btn-outline {
     border-width: 2px;
+    border-radius: 999px; /* full rounded, like OmniRouter and NineRouterOS */
     border-color: var(--btn-line, rgb(143 160 191 / 0.4));
     background-color: transparent;
     color: var(--btn-ink, var(--color-fg));
