@@ -792,32 +792,28 @@ html[data-view='code'] body {
 /* The user's prompt: a speech bubble whose tail sits at its top right, pointing at the right edge. */
 .bubble-user {
   position: relative;
-  margin-right: 10px;
-  border: 1px solid #2e4e7a;
+  isolation: isolate;
+  margin: 1px 11px 1px 0;
+}
+/* The bubble's own layer, behind the text so the filter leaves the text crisp. Bubble and tail are one filled shape, and its
+   1px edge is drawn around that whole shape, so there is no seam where they meet. */
+.bubble-bg {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
   border-radius: 12px 0 12px 12px;
   background: #172a45;
+  filter: drop-shadow(1px 0 0 #2e4e7a) drop-shadow(-1px 0 0 #2e4e7a) drop-shadow(0 1px 0 #2e4e7a) drop-shadow(0 -1px 0 #2e4e7a);
 }
-.bubble-user::before,
-.bubble-user::after {
+.bubble-bg::after {
   content: '';
   position: absolute;
-  clip-path: polygon(0 0, 100% 0, 0 100%);
-}
-.bubble-user::before {
-  /* the tail's edge, in the bubble's border colour */
-  top: -1px;
-  right: -11px;
-  width: 11px;
-  height: 13px;
-  background: #2e4e7a;
-}
-.bubble-user::after {
-  /* its fill, over the bubble's own right border so the two read as one shape */
   top: 0;
-  right: -9px;
+  right: -10px;
   width: 10px;
-  height: 11px;
-  background: #172a45;
+  height: 12px;
+  background: inherit;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
 }
 /* The agent's answers read in silver; the sidebar's base text is Alice Blue. */
 .chat-answer {

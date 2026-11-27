@@ -32,7 +32,7 @@ function MessageView({ message, streaming }: { message: Message; streaming?: { t
       return (
         <div className="flex justify-end">
           <div className="chat-text bubble-user max-w-[85%] px-3.5 py-2.5 whitespace-pre-wrap">
-            {(message as { text: string }).text}
+            <span className="bubble-bg" aria-hidden />{(message as { text: string }).text}
           </div>
         </div>
       );
