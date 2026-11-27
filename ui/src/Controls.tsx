@@ -16,11 +16,21 @@ import {
   Unplug,
   Wrench,
 } from 'lucide-react';
-import { post, useLauncher, type OpResult, type UpdateCheck } from './api';
+import { post, useLauncher, type OpResult, type ServerState, type UpdateCheck } from './api';
+
+// The server toggle's resting caption: what the server is doing now.
+const STATE_CAPTION: Record<ServerState, string> = {
+  stopped: 'Stopped',
+  starting: 'Starting…',
+  running: 'Running',
+  external: 'External',
+  crashed: 'Crashed',
+  busy: 'Busy…',
+};
 import { ConnectionSections } from './Connection';
 import { Hud } from './Hud';
 import { SettingsSection } from './SettingsSection';
-import { AccordionScope, Button, Modal, Section, type Tone } from './ui';
+import { AccordionScope, Button, Dot, Modal, Section, type Tone } from './ui';
 
 type Dialog =
   | { kind: 'message'; tone: Tone; title: string; text: string }
@@ -339,16 +349,25 @@ export function Controls({ tab }: { tab: ControlsTab }) {
 
       {tab === 'server' && (
         // Always at hand, outside the sections; the status ring above shows how the server is.
-        // 70% wide outline buttons, centred under the status ring.
+        // 70% wide outline buttons, centred under the status ring. The first is a toggle: its caption is the server's state,
+        // and on hover or focus it says what a click does (both stacked in one cell, so the width never jumps).
         <div className="flex shrink-0 flex-col items-center gap-2 border-t border-line px-3.5 pt-3 pb-5">
           <Button
-            variant={running ? 'stop' : 'start'}
-            className="btn-outline w-[70%]"
-            icon={running ? Square : Play}
+            className={`btn-outline toggle server-toggle ${running ? 'is-on' : 'is-off'} w-[70%]`}
             disabled={!state?.canToggle || busy}
+            aria-label={running ? 'Stop server' : 'Start server'}
             onClick={() => void run('toggle', () => post('/api/server/toggle'))}
           >
-            {running ? 'Stop server' : 'Start server'}
+            <span className="toggle-captions">
+              <span className="toggle-state flex items-center justify-center gap-2">
+                <Dot state={state?.state} />
+                {STATE_CAPTION[state?.state ?? 'stopped']}
+              </span>
+              <span className="toggle-action flex items-center justify-center gap-2">
+                {running ? <Square size={16} strokeWidth={2} /> : <Play size={16} strokeWidth={2} />}
+                {running ? 'Stop server' : 'Start server'}
+              </span>
+            </span>
           </Button>
           <Button
             className="btn-outline w-[70%]"

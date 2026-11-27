@@ -216,7 +216,6 @@
   }
   .btn-outline {
     border-width: 2px;
-    border-radius: 999px; /* full rounded, like OmniRouter and NineRouterOS */
     border-color: var(--btn-line, rgb(143 160 191 / 0.4));
     background-color: transparent;
     color: var(--btn-ink, var(--color-fg));
@@ -974,4 +973,23 @@ html[data-view='code'] body {
   justify-content: center;
   gap: 6px;
   width: 50%;
+}
+
+/* The control panel's server toggle: the same neutral border as Restart; the caption's color is the state (running green,
+   otherwise grey), and on hover it tints toward what a click does (stop red, start green). */
+.server-toggle.is-on {
+  color: #8fdc96;
+}
+.server-toggle.is-off {
+  color: var(--color-fg-2);
+}
+.server-toggle.is-on:enabled:hover,
+.server-toggle.is-on:focus-visible {
+  color: #ff9a94;
+  background-color: rgb(229 57 53 / 0.14);
+}
+.server-toggle.is-off:enabled:hover,
+.server-toggle.is-off:focus-visible {
+  color: #8fdc96;
+  background-color: rgb(67 160 71 / 0.14);
 }
