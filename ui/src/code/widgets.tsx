@@ -182,9 +182,17 @@ export function Combo({
   return (
     <div ref={wrap} className={`combo relative ${className}`} onKeyDown={keydown}>
       {open && searchable ? (
-        <div className="input-group combo-field">
+        // A click on the field closes the list again, as on the button; the search box already has the focus for typing.
+        <div
+          className="input-group combo-field cursor-pointer"
+          onMouseDown={event => {
+            event.preventDefault();
+            close();
+          }}
+        >
           <Search size={13} className="ml-2 shrink-0 self-center text-fg-3" />
           <input ref={input} className="input-bare" value={query} placeholder="Cari…" onChange={event => setQuery(event.target.value)} />
+          <ChevronDown size={14} className="mr-2 shrink-0 self-center rotate-180 text-fg-3" />
         </div>
       ) : (
         <button type="button" className="combo-field combo-button" disabled={disabled} title={title} onClick={() => (open ? close() : show())}>
