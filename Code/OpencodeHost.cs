@@ -36,6 +36,9 @@ internal sealed class OpencodeHost : IDisposable
     public string BaseUrl => $"http://127.0.0.1:{Port}";
     private string _password = "";
 
+    /// <summary>XDG_DATA_HOME of the server: OpenCode keeps its data in <c>opencode</c> under it.</summary>
+    public static string DataHome => Path.Combine(CodeSettings.Dir, "opencode-data");
+
     /// <summary>OpenCode v2: the configured path, Bun's global install, or the first opencode on PATH.</summary>
     public static string? FindExe(string configured)
     {
@@ -120,6 +123,11 @@ internal sealed class OpencodeHost : IDisposable
             info.Environment["OPENCODE_PASSWORD"] = _password;
             info.Environment.Remove("OPENCODE_SERVER_PASSWORD");
             info.Environment["OPENCODE_CONFIG"] = OpencodeConfig.FilePath;
+            // Its own data folder (database, snapshots, repos, logs): in the shared ~/.local/share/opencode the sessions
+            // and projects of every other OpenCode on this machine showed up here, and this pane's ones in theirs, where
+            // either could delete them or switch them to a model the other cannot reach.
+            Directory.CreateDirectory(DataHome);
+            info.Environment["XDG_DATA_HOME"] = DataHome;
             foreach (var (name, value) in environment) info.Environment[name] = value;
 
             _stopping = false;
