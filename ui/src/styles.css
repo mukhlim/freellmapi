@@ -869,3 +869,43 @@ html[data-view='code'] body {
   font-size: 12px;
   color: #a9c4ea;
 }
+/* Images that went with a prompt, as thumbnails under its text; a click opens the lightbox. */
+.bubble-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.bubble-thumb {
+  display: block;
+  overflow: hidden;
+  border: 1px solid #2e4e7a;
+  border-radius: 6px;
+  background: #0b1220;
+  cursor: zoom-in;
+}
+.bubble-thumb img {
+  display: block;
+  max-width: 220px;
+  max-height: 140px;
+  object-fit: contain;
+}
+.bubble-thumb:hover {
+  border-color: #5b8fd6;
+}
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(0 0 0 / 0.82);
+  cursor: zoom-out;
+}
+.lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 6px;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.6);
+}

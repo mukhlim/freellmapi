@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertTriangle, Brain, ChevronDown, FileEdit, FileText, Image, FilePlus, FileSearch, FolderSearch, Globe, ListTodo, Loader2, ShieldQuestion, SquareTerminal, Wrench } from 'lucide-react';
 import { Markdown } from './markdown';
 import type { Message, Part, PermissionRequest, ToolPart } from './store';
@@ -26,6 +27,51 @@ export function Conversation({ messages, streaming }: { messages: Message[]; str
   );
 }
 
+type PromptFile = { name?: string; mime: string; data?: string };
+
+// The files that went with a prompt: images as thumbnails (a click shows them full size), other files by name.
+function PromptFiles({ files }: { files: PromptFile[] }) {
+  const [shown, setShown] = useState<string | null>(null);
+  useEffect(() => {
+    if (!shown) return;
+    const key = (event: KeyboardEvent) => event.key === 'Escape' && setShown(null);
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [shown]);
+  if (!files.length) return null;
+  const images = files.filter(f => f.mime.startsWith('image/') && f.data);
+  const others = files.filter(f => !images.includes(f));
+  return (
+    <>
+      {images.length > 0 && (
+        <span className="bubble-thumbs">
+          {images.map((f, i) => {
+            const src = `data:${f.mime};base64,${f.data}`;
+            return (
+              <button key={i} type="button" className="bubble-thumb" title={f.name} aria-label={`Lihat ${f.name ?? 'gambar'}`} onClick={() => setShown(src)}>
+                <img src={src} alt={f.name ?? ''} />
+              </button>
+            );
+          })}
+        </span>
+      )}
+      {others.map((f, i) => (
+        <span key={i} className="bubble-file">
+          {f.mime.startsWith('image/') ? <Image size={12} /> : <FileText size={12} />}
+          {f.name ?? f.mime}
+        </span>
+      ))}
+      {shown &&
+        createPortal(
+          <div className="lightbox" role="dialog" aria-label="Gambar" onClick={() => setShown(null)}>
+            <img src={shown} alt="" />
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
 function MessageView({ message, streaming }: { message: Message; streaming?: { text: string; reasoning: string } }) {
   switch (message.type) {
     case 'user':
@@ -34,12 +80,7 @@ function MessageView({ message, streaming }: { message: Message; streaming?: { t
           <div className="chat-text bubble-user max-w-[85%] px-3.5 py-2.5 whitespace-pre-wrap">
             <span className="bubble-bg" aria-hidden />
             {(message as { text: string }).text}
-            {(message as { files?: { name?: string; mime: string }[] }).files?.map((f, i) => (
-              <span key={i} className="bubble-file">
-                {f.mime.startsWith('image/') ? <Image size={12} /> : <FileText size={12} />}
-                {f.name ?? f.mime}
-              </span>
-            ))}
+            <PromptFiles files={(message as { files?: PromptFile[] }).files ?? []} />
           </div>
         </div>
       );
