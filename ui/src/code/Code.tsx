@@ -459,7 +459,7 @@ export function Code() {
               </div>
             </div>
             {showChanges && session && (
-              <aside className="flex w-[42%] max-w-[420px] min-w-[240px] shrink-0 flex-col gap-2 overflow-y-auto border-l border-line bg-canvas p-3">
+              <aside className="flex w-[42%] max-w-[420px] min-w-[240px] shrink-0 flex-col gap-2 overflow-y-auto border-l border-line p-3">
                 <div className="text-[12.5px] font-bold text-fg-2">Changes</div>
                 {changes.length === 0 && (
                   <div className="text-[12px] leading-relaxed text-fg-3">
@@ -501,7 +501,6 @@ export function Code() {
                   value={model}
                   items={modelItems}
                   rows={12}
-                  listWidth={520}
                   onChange={value => void chooseModel(value)}
                   placeholder={models.length ? 'Pilih model…' : 'Belum ada model (Settings → Providers)'}
                   renderValue={item =>

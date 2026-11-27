@@ -57,6 +57,8 @@ export function Combo({
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [up, setUp] = useState(false);
+  // Where the list sits across: as asked (align), or flipped / narrowed so it never runs past the window's edges.
+  const [place, setPlace] = useState<{ right: boolean; width?: number }>({ right: align === 'right' });
   const wrap = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -86,7 +88,20 @@ export function Combo({
   const show = () => {
     if (disabled) return;
     const box = wrap.current?.getBoundingClientRect();
-    if (box) setUp(window.innerHeight - box.bottom < Math.min(rows, items.length + 2) * ROW + 24 && box.top > window.innerHeight - box.bottom);
+    if (box) {
+      setUp(window.innerHeight - box.bottom < Math.min(rows, items.length + 2) * ROW + 24 && box.top > window.innerHeight - box.bottom);
+      const margin = 8;
+      const want = Math.max(box.width, listWidth ?? 0);
+      const fitsLeft = box.left + want <= window.innerWidth - margin; // grows rightwards from the field's left edge
+      const fitsRight = box.right - want >= margin; // grows leftwards from the field's right edge
+      let right = align === 'right' ? fitsRight || !fitsLeft : !fitsLeft && fitsRight;
+      let width = listWidth;
+      if (!fitsLeft && !fitsRight) {
+        right = box.right > window.innerWidth / 2;
+        width = Math.max(box.width, (right ? box.right : window.innerWidth - box.left) - margin);
+      }
+      setPlace({ right, width });
+    }
     setQuery('');
     setActive(Math.max(0, items.findIndex(item => item.value === value)));
     setOpen(true);
@@ -178,7 +193,7 @@ export function Combo({
         </button>
       )}
       {open && (
-        <div className={`combo-pop ${up ? 'combo-up' : 'combo-down'} ${align === 'right' ? 'right-0' : 'left-0'}`} style={{ width: listWidth, minWidth: '100%' }}>
+        <div className={`combo-pop ${up ? 'combo-up' : 'combo-down'} ${place.right ? 'right-0' : 'left-0'}`} style={{ width: place.width, minWidth: '100%' }}>
           <div ref={list} className="combo-list" style={{ height }} role="listbox">
             {shown.length === 0 && <div className="combo-row text-fg-3">Tidak ada yang cocok.</div>}
             {shown.map((row, i) =>
