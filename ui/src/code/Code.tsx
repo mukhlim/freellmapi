@@ -425,18 +425,17 @@ export function Code() {
 
         {/* Conversation */}
         <main className="flex min-w-0 flex-1 flex-col">
-          {session && (
-            <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-4 text-[12px] text-fg-3">
-              <span className="truncate font-semibold text-fg-2">{session.title || 'Session'}</span>
-              {session.tokens?.input ? <span>· {tokens(session.tokens.input)} in · {tokens(session.tokens.output)} out</span> : null}
-              <button type="button" className={`log-action ml-auto w-auto! ${showChanges ? 'text-fg!' : ''}`} onClick={() => setShowChanges(s => !s)} title="File yang diubah session ini">
-                <FileDiff size={13} /> Changes {changes.length ? `(${changes.length})` : ''}
-              </button>
-              <button type="button" className="log-action w-auto!" onClick={() => { void loadMessages(session.id); void loadChanges(session.id); }} title="Muat ulang">
-                <RefreshCw size={13} />
-              </button>
-            </div>
-          )}
+          {/* Always shown, a new session included, so it stays level with the sidebar's search header. */}
+          <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-4 text-[12px] text-fg-3">
+            <span className="truncate font-semibold text-fg-2">{session ? session.title || 'Session' : 'Session baru'}</span>
+            {session?.tokens?.input ? <span>· {tokens(session.tokens.input)} in · {tokens(session.tokens.output)} out</span> : null}
+            <button type="button" className={`log-action ml-auto w-auto! ${showChanges && session ? 'text-fg!' : ''}`} disabled={!session} onClick={() => setShowChanges(s => !s)} title="File yang diubah session ini">
+              <FileDiff size={13} /> Changes {session && changes.length ? `(${changes.length})` : ''}
+            </button>
+            <button type="button" className="log-action w-auto!" disabled={!session} onClick={() => { if (session) { void loadMessages(session.id); void loadChanges(session.id); } }} title="Muat ulang">
+              <RefreshCw size={13} />
+            </button>
+          </div>
           <div className="flex min-h-0 flex-1">
             <div ref={scroller} className="min-w-0 flex-1 overflow-y-auto px-5 py-4" onScroll={e => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
               <div className="mx-auto flex max-w-[900px] flex-col gap-4">

@@ -782,3 +782,8 @@ html[data-view='code'] body {
 .composer-box .group-open > :last-child {
   border-radius: 0 4px 4px 0;
 }
+.log-action:disabled {
+  opacity: 0.4;
+  background: transparent;
+  cursor: default;
+}
