@@ -60,7 +60,7 @@ export type LogEntry = { time: string; message: string };
 export type LogLine = LogEntry & { seq: number };
 export type Operation = { name: string; state: 'started' | 'succeeded' | 'failed'; message: string | null };
 
-async function request<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+async function request<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH', path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, {
     method,
     headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
@@ -80,6 +80,8 @@ async function request<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: u
 export const get = <T>(path: string) => request<T>('GET', path);
 export const post = <T = OpResult>(path: string, body: unknown = {}) => request<T>('POST', path, body);
 export const put = <T = OpResult>(path: string, body: unknown) => request<T>('PUT', path, body);
+export const del = <T = OpResult>(path: string) => request<T>('DELETE', path);
+export const patch = <T = OpResult>(path: string, body: unknown) => request<T>('PATCH', path, body);
 
 // WebSockets do not occupy the browser's six HTTP connections shared by all panel pages.
 

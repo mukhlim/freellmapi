@@ -178,6 +178,8 @@ internal sealed class WebHost : IAsyncDisposable
         });
         // show | dismiss (the tray menu) | exit | change-password (the Sign-in section)
         api.MapPost("/window/{command}", (string command) => form.OnUi(() => form.WindowCommand(command)));
+
+        Code.CodeApi.Map(api, form.Code, form);
     }
 
     private async Task GuardAsync(HttpContext context, RequestDelegate next)

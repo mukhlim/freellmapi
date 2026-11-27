@@ -89,6 +89,7 @@ internal sealed partial class MainForm : KryptonForm
     public MainForm(bool startHidden)
     {
         _startHidden = startHidden;
+        _ = Code; // The Code API is mapped with the web host's routes.
         _host = new WebHost(this, _events, _ui);
         using (var iconStream = typeof(MainForm).Assembly.GetManifestResourceStream("app.ico")!)
             _appIcon = new Icon(iconStream);
@@ -107,6 +108,7 @@ internal sealed partial class MainForm : KryptonForm
         _webFallback.StateCommon.ShortText.TextV = PaletteRelativeAlign.Center;
         _contentSplit.Panel1.Controls.Add(_dashboard);
         _contentSplit.Panel1.Controls.Add(_webFallback);
+        BuildCodeButton();
         _mainSplit.Panel1.Controls.Add(_contentSplit);
         BuildPanelPages();
         BuildPaneHeaders();
@@ -169,7 +171,7 @@ internal sealed partial class MainForm : KryptonForm
         _logButton.Click += (_, _) => ShowLog(_contentSplit.Panel2Collapsed);
         BuildAccountButton();
         BuildFillButton();
-        ButtonSpecs.AddRange([_accountButton, TitleBarSpacer(), _logButton, _panelButton, TitleBarSpacer(), _fillButton]);
+        ButtonSpecs.AddRange([_accountButton, TitleBarSpacer(), _codeButton, TitleBarSpacer(), _logButton, _panelButton, TitleBarSpacer(), _fillButton]);
     }
 
     private void ApplyPanelWidth()
@@ -293,6 +295,8 @@ internal sealed partial class MainForm : KryptonForm
             : "Folder FreeLLMAPI belum di-set. Buka Settings untuk memilihnya.");
 
         await _host.StartAsync();
+        SyncCodePort();
+        await Code.StartAsync();
         try
         {
             string dataDir = Path.Combine(
@@ -334,6 +338,7 @@ internal sealed partial class MainForm : KryptonForm
         // A tab may have been selected while the initial panes were loading.
         await InitSelectedControlsAsync();
         await InitSelectedLogAsync();
+        await RestoreCodeAsync();
     }
 
     private async Task InitPanelAsync(WebView2 view, string route)
@@ -342,7 +347,7 @@ internal sealed partial class MainForm : KryptonForm
         await view.EnsureCoreWebView2Async(_webEnv);
         _host.Harden(view.CoreWebView2);
         await PageChrome.ApplyAsync(view.CoreWebView2);
-        TrackZoom(view, route.StartsWith("/log", StringComparison.Ordinal) ? "log" : "controls");
+        TrackZoom(view, route.StartsWith("/log", StringComparison.Ordinal) ? "log" : route.StartsWith("/code", StringComparison.Ordinal) ? "code" : "controls");
         view.CoreWebView2.Navigate(_host.Origin + route);
     }
 
@@ -393,6 +398,7 @@ internal sealed partial class MainForm : KryptonForm
         _panelHiddenIcon?.Dispose();
         _logShownIcon?.Dispose();
         _logHiddenIcon?.Dispose();
+        DisposeCodeIcons();
         base.OnFormClosed(e);
     }
 
@@ -422,6 +428,7 @@ internal sealed partial class MainForm : KryptonForm
         // Only the node the launcher runs itself; an installed service keeps running.
         await _server.StopAsync();
         _serviceLog.Dispose();
+        await Code.DisposeAsync();
         await _host.DisposeAsync();
         Close();
     }

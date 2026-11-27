@@ -24,6 +24,7 @@ internal sealed class UiState
     private readonly Dictionary<string, double> _zoom;
     private int? _dashboardSessionHours;
     private string? _passwordHint;
+    private bool _codeShown;
 
     public UiState()
     {
@@ -34,6 +35,20 @@ internal sealed class UiState
         _zoom = new Dictionary<string, double>((stored?.Zoom ?? []).Where(z => z.Value is >= MinZoom and <= MaxZoom).Take(MaxSections));
         _dashboardSessionHours = stored?.DashboardSessionHours;
         _passwordHint = stored?.PasswordHint;
+        _codeShown = stored?.CodeShown ?? false;
+    }
+
+    /// <summary>The Code pane was covering the dashboard at the last exit.</summary>
+    public bool CodeShown { get { lock (_gate) return _codeShown; } }
+
+    public void SetCodeShown(bool shown)
+    {
+        lock (_gate)
+        {
+            if (_codeShown == shown) return;
+            _codeShown = shown;
+            Save();
+        }
     }
 
     /// <summary>How long a dashboard sign-in in the window lasts, in hours (null = FreeLLMAPI's own 30 days).</summary>
@@ -136,7 +151,7 @@ internal sealed class UiState
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
             string temp = FilePath + ".tmp";
-            File.WriteAllText(temp, JsonSerializer.Serialize(new Stored(_sections, _panelWidth, _logHeight, _zoom, _dashboardSessionHours, _passwordHint), Json));
+            File.WriteAllText(temp, JsonSerializer.Serialize(new Stored(_sections, _panelWidth, _logHeight, _zoom, _dashboardSessionHours, _passwordHint, _codeShown), Json));
             File.Move(temp, FilePath, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -146,5 +161,5 @@ internal sealed class UiState
     }
 
     private sealed record Stored(Dictionary<string, bool>? Sections, int? PanelWidth, int? LogHeight, Dictionary<string, double>? Zoom = null,
-        int? DashboardSessionHours = null, string? PasswordHint = null);
+        int? DashboardSessionHours = null, string? PasswordHint = null, bool CodeShown = false);
 }

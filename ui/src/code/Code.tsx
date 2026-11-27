@@ -1,0 +1,521 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FileDiff, FolderOpen, FolderPlus, MessageSquarePlus, Play, RefreshCw, Send, Settings2, Square, Trash2 } from 'lucide-react';
+import { Conversation, Patch, PermissionCard, type Streaming } from './Chat';
+import { SettingsDialog } from './Settings';
+import { ago, baseName, code, oc, onOcEvent, splitModel, tokens, useCode, type Message, type OcEvent, type PermissionRequest, type PickerModel, type Session } from './store';
+import { Badge, Combo, HealthDot } from './widgets';
+
+// Permissions every session asks for: nothing is written or run before the user says so in a card.
+const ASK = [
+  { action: 'edit', resource: '*', effect: 'ask' },
+  { action: 'shell', resource: '*', effect: 'ask' },
+];
+
+const PICK_FOLDER = '\u0000pick';
+
+export function Code() {
+  const status = useCode(s => s.status);
+  const live = useCode(s => s.connected);
+  const [settings, setSettings] = useState<{ open: boolean; provider?: string }>({ open: false });
+  const [project, setProject] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<Session[]>([]);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [streaming, setStreaming] = useState<Streaming>({});
+  const [permissions, setPermissions] = useState<PermissionRequest[]>([]);
+  const [models, setModels] = useState<PickerModel[]>([]);
+  const [sessionModels, setSessionModels] = useState<Record<string, string>>({});
+  const [model, setModel] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [showChanges, setShowChanges] = useState(false);
+  const [changes, setChanges] = useState<{ file: string; patch: string; additions: number; deletions: number; status: string }[]>([]);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const sessionRef = useRef<string | null>(null);
+  sessionRef.current = sessionId;
+
+  const running = status?.agent === 'running';
+  const busy = !!sessionId && !!status?.busySessions.includes(sessionId);
+
+  // ── Project ──
+  useEffect(() => {
+    if (!project && status?.projects.length) setProject(status.projects[0]);
+  }, [status?.projects, project]);
+
+  const chooseProject = async (value: string) => {
+    if (value === PICK_FOLDER) {
+      const picked = await code.post<{ path: string | null }>('/project/pick');
+      if (picked.path) setProject(picked.path);
+      return;
+    }
+    await code.post('/project/use', { path: value });
+    setProject(value);
+  };
+
+  // ── Models ──
+  useEffect(() => {
+    void code.get<PickerModel[]>('/models').then(setModels).catch(() => {});
+  }, [status?.revision]);
+  useEffect(() => {
+    void code.get<Record<string, string>>('/session-models').then(setSessionModels).catch(() => {});
+  }, []);
+
+  // ── Sessions ──
+  const loadSessions = useCallback(async () => {
+    if (!project || !running) return;
+    try {
+      const result = await oc.get<{ data: Session[] }>(`/api/session?limit=80&directory=${encodeURIComponent(project)}`);
+      const same = (a: string | undefined) => (a ?? '').replace(/[\\/]+$/, '').toLowerCase() === project.replace(/[\\/]+$/, '').toLowerCase();
+      setSessions(result.data.filter(s => !s.location || same(s.location.directory)).sort((a, b) => b.time.updated - a.time.updated));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, [project, running]);
+
+  useEffect(() => {
+    setSessions([]);
+    setSessionId(null);
+    void loadSessions();
+  }, [loadSessions]);
+
+  // ── Messages of the open session ──
+  const loadMessages = useCallback(async (id: string) => {
+    try {
+      const result = await oc.get<{ data: Message[] }>(`/api/session/${id}/message?limit=200&order=desc`); // the newest 200 (OpenCode's maximum page)
+      if (sessionRef.current !== id) return;
+      const list = [...result.data].sort((a, b) => a.time.created - b.time.created || a.id.localeCompare(b.id));
+      setMessages(list);
+      // Text that has arrived in full no longer needs its streamed copy.
+      setStreaming(current => {
+        const next = { ...current };
+        for (const m of list) if (m.type === 'assistant' && (m as { time: { completed?: number } }).time.completed) delete next[m.id];
+        return next;
+      });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
+
+  const loadPermissions = useCallback(async (id: string) => {
+    try {
+      const result = await oc.get<{ data: PermissionRequest[] }>(`/api/session/${id}/permission`);
+      if (sessionRef.current === id) setPermissions(result.data);
+    } catch {
+      setPermissions([]);
+    }
+  }, []);
+
+  const loadChanges = useCallback(async (id: string) => {
+    try {
+      // Every turn of the session, not only the newest (the endpoint's default): from the first user message to the last.
+      const turn = (order: 'asc' | 'desc') => oc.get<{ data: { id: string }[] }>(`/api/session/${id}/message?type=user&limit=1&order=${order}`).then(r => r.data[0]?.id);
+      const [from, to] = await Promise.all([turn('asc'), turn('desc')]);
+      const range = from && to ? `?from=${from}&to=${to}` : '';
+      const result = await oc.get<{ data: typeof changes }>(`/api/session/${id}/diff${range}`);
+      if (sessionRef.current === id) setChanges(result.data);
+    } catch {
+      setChanges([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    setMessages([]);
+    setStreaming({});
+    setPermissions([]);
+    setChanges([]);
+    stick.current = true;
+    if (!sessionId || !running) return;
+    void loadMessages(sessionId);
+    void loadPermissions(sessionId);
+    void loadChanges(sessionId);
+  }, [sessionId, running, loadMessages, loadPermissions, loadChanges]);
+
+  // The session's model, else the last one used, else the default.
+  useEffect(() => {
+    const session = sessions.find(s => s.id === sessionId);
+    const fromSession = session?.model ? `${session.model.providerID}/${session.model.id}` : null;
+    const wanted = (sessionId && sessionModels[sessionId]) || fromSession || model || status?.defaultModel || null;
+    if (wanted && wanted !== model) setModel(wanted);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionId, sessions, sessionModels, status?.defaultModel]);
+
+  // ── Live events ──
+  const refetch = useRef<{ messages: number; sessions: number }>({ messages: 0, sessions: 0 });
+  useEffect(
+    () =>
+      onOcEvent((event: OcEvent) => {
+        const data = event.data ?? {};
+        const sid = data.sessionID as string | undefined;
+        const current = sessionRef.current;
+        if (event.type === 'session.text.delta' || event.type === 'session.reasoning.delta') {
+          if (sid !== current) return;
+          const id = data.assistantMessageID as string;
+          const field = event.type === 'session.text.delta' ? 'text' : 'reasoning';
+          setStreaming(s => {
+            const prev = s[id] ?? { text: '', reasoning: '' };
+            return { ...s, [id]: { ...prev, [field]: prev[field] + (data.delta as string) } };
+          });
+          return;
+        }
+        if (event.type === 'permission.asked' && sid === current) {
+          setPermissions(p => [...p.filter(x => x.id !== (data.id as string)), data as unknown as PermissionRequest]);
+          return;
+        }
+        if (event.type === 'permission.replied') {
+          setPermissions(p => p.filter(x => x.id !== (data.requestID as string)));
+          return;
+        }
+        if (/^session\.(created|renamed|deleted|execution\.)/.test(event.type) || event.type === 'location.shutdown') {
+          window.clearTimeout(refetch.current.sessions);
+          refetch.current.sessions = window.setTimeout(() => void loadSessions(), 300);
+        }
+        if (sid && sid === current && /^session\.(step\.ended|tool\.|inbox\.delivered|execution\.)/.test(event.type)) {
+          window.clearTimeout(refetch.current.messages);
+          refetch.current.messages = window.setTimeout(() => {
+            void loadMessages(sid);
+            if (event.type.startsWith('session.execution.')) void loadChanges(sid);
+          }, 200);
+        }
+      }),
+    [loadMessages, loadSessions, loadChanges],
+  );
+
+  // Follow the bottom while the user is there.
+  useEffect(() => {
+    const el = scroller.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [messages, streaming, permissions]);
+
+  // ── Actions ──
+  const chooseModel = async (key: string) => {
+    setModel(key);
+    if (!sessionId) {
+      await code.put('/settings', { defaultModel: key }).catch(() => {});
+      return;
+    }
+    setSessionModels(m => ({ ...m, [sessionId]: key }));
+    await code.put('/session-model', { sessionId, model: key }).catch(() => {});
+    try {
+      await oc.post(`/api/session/${sessionId}/model`, { model: splitModel(key) });
+    } catch (e) {
+      setError('Model tidak bisa diganti: ' + (e as Error).message);
+    }
+  };
+
+  const send = async () => {
+    const text = draft.trim();
+    if (!text || !project || !running || sending) return;
+    setSending(true);
+    setError(null);
+    try {
+      let id = sessionId;
+      if (!id) {
+        const created = await oc.post<{ data: Session }>('/api/session', {
+          location: { directory: project },
+          ...(model ? { model: splitModel(model) } : {}),
+          permissions: ASK,
+        });
+        id = created.data.id;
+        sessionRef.current = id;
+        setSessionId(id);
+        if (model) {
+          setSessionModels(m => ({ ...m, [id!]: model }));
+          void code.put('/session-model', { sessionId: id, model });
+        }
+        void loadSessions();
+      }
+      setDraft('');
+      stick.current = true;
+      await oc.post(`/api/session/${id}/prompt`, { text });
+      void loadMessages(id);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const stop = async () => {
+    if (!sessionId) return;
+    try {
+      await oc.post(`/api/session/${sessionId}/interrupt`);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  const reply = async (request: PermissionRequest, decision: 'once' | 'always' | 'reject') => {
+    try {
+      await oc.post(`/api/session/${request.sessionID}/permission/${request.id}/reply`, { decision });
+      setPermissions(p => p.filter(x => x.id !== request.id));
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  const removeSession = async (id: string) => {
+    setConfirmDelete(null);
+    try {
+      await oc.del(`/api/session/${id}`);
+      if (sessionId === id) setSessionId(null);
+      void loadSessions();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  // ── Pickers ──
+  const projectItems = useMemo(
+    () => [...(status?.projects ?? []).map(p => ({ value: p, label: baseName(p), hint: p })), { value: PICK_FOLDER, label: 'Open folder…', hint: 'pilih folder project' }],
+    [status?.projects],
+  );
+
+  const modelItems = useMemo(
+    () =>
+      models.map(m => ({
+        value: m.key,
+        label: m.name,
+        group: m.providerName,
+        search: m.id,
+        badges: (
+          <span className="flex shrink-0 items-center gap-1">
+            {m.health !== 'unknown' && <HealthDot health={m.health} />}
+            {m.context ? <Badge tone="mono">{tokens(m.context)}</Badge> : null}
+            {m.free && <Badge tone="good">Free</Badge>}
+            {m.vision && <Badge>Vision</Badge>}
+            {m.router && <Badge tone="accent">Router</Badge>}
+          </span>
+        ),
+      })),
+    [models],
+  );
+  const currentModel = models.find(m => m.key === model);
+
+  const session = sessions.find(s => s.id === sessionId);
+
+  return (
+    <div className="@container relative flex h-full flex-col bg-code text-fg">
+      {/* Top bar */}
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-line bg-canvas px-3">
+        <FolderOpen size={16} className="shrink-0 text-accent-2" />
+        <Combo className="w-[220px] @4xl:w-[280px]" value={project} items={projectItems} onChange={value => void chooseProject(value)} placeholder="Pilih folder project…" listWidth={460}
+          renderValue={item => (item ? <span><b className="text-fg">{item.label}</b> <span className="ml-1 text-[11px] text-fg-3">{project}</span></span> : undefined)} />
+        <button type="button" className="btn btn-sm" title="Open folder…" onClick={() => void chooseProject(PICK_FOLDER)}>
+          <FolderPlus size={14} />
+        </button>
+        <div className="ml-auto flex items-center gap-2">
+          <AgentBadge />
+          <button type="button" className="btn btn-sm" onClick={() => setSettings({ open: true })} title="Providers, model, OpenCode">
+            <Settings2 size={14} /> Settings
+          </button>
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        {/* Sessions */}
+        <aside className="flex w-[190px] shrink-0 @4xl:w-[250px] flex-col border-r border-line bg-canvas">
+          <div className="p-2">
+            <button type="button" className="btn btn-sm w-full" disabled={!project || !running} onClick={() => setSessionId(null)}>
+              <MessageSquarePlus size={14} /> Session baru
+            </button>
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+            {sessions.length === 0 && <div className="px-2 py-4 text-[12px] text-fg-3">{project ? 'Belum ada session di folder ini.' : 'Pilih folder project dulu.'}</div>}
+            {sessions.map(s => (
+              <div
+                key={s.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`Session ${s.title || 'baru'}`}
+                aria-current={s.id === sessionId || undefined}
+                className={`side-item group ${s.id === sessionId ? 'selected' : ''}`}
+                onClick={() => setSessionId(s.id)}
+                onKeyDown={e => {
+                  if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    setSessionId(s.id);
+                  }
+                }}
+              >
+                {status?.busySessions.includes(s.id) ? <span className="size-2 shrink-0 animate-pulse rounded-full bg-warn" /> : <span className="size-2 shrink-0 rounded-full bg-transparent" />}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[12.5px] font-semibold">{s.title || 'Session baru'}</div>
+                  <div className="truncate text-[10.5px] text-fg-3">{ago(s.time.updated)}{s.model ? ` · ${s.model.id}` : ''}</div>
+                </div>
+                {confirmDelete === s.id ? (
+                  <button type="button" className="btn btn-sm btn-danger h-6! px-2!" onClick={e => { e.stopPropagation(); void removeSession(s.id); }}>
+                    Hapus
+                  </button>
+                ) : (
+                  <button type="button" className="invisible grid size-6 shrink-0 place-items-center rounded text-fg-3 group-focus-within:visible group-hover:visible hover:text-[#ff9a94]" title="Hapus session"
+                    onClick={e => { e.stopPropagation(); setConfirmDelete(s.id); }}>
+                    <Trash2 size={13} />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </aside>
+
+        {/* Conversation */}
+        <main className="flex min-w-0 flex-1 flex-col">
+          {session && (
+            <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-4 text-[12px] text-fg-3">
+              <span className="truncate font-semibold text-fg-2">{session.title || 'Session'}</span>
+              {session.tokens?.input ? <span>· {tokens(session.tokens.input)} in · {tokens(session.tokens.output)} out</span> : null}
+              <button type="button" className={`log-action ml-auto w-auto! ${showChanges ? 'text-fg!' : ''}`} onClick={() => setShowChanges(s => !s)} title="File yang diubah session ini">
+                <FileDiff size={13} /> Changes {changes.length ? `(${changes.length})` : ''}
+              </button>
+              <button type="button" className="log-action w-auto!" onClick={() => { void loadMessages(session.id); void loadChanges(session.id); }} title="Muat ulang">
+                <RefreshCw size={13} />
+              </button>
+            </div>
+          )}
+          <div className="flex min-h-0 flex-1">
+            <div ref={scroller} className="min-w-0 flex-1 overflow-y-auto px-5 py-4" onScroll={e => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40; }}>
+              <div className="mx-auto flex max-w-[900px] flex-col gap-4">
+                <Banners onSettings={provider => setSettings({ open: true, provider })} />
+                {!sessionId && running && project && (
+                  <div className="mt-10 text-center text-fg-3">
+                    <div className="text-[18px] font-bold text-fg-2">{baseName(project)}</div>
+                    <div className="mt-1 text-[12.5px]">Tulis instruksi di bawah untuk mulai session baru. Edit file dan command selalu minta izin dulu.</div>
+                  </div>
+                )}
+                <Conversation messages={messages} streaming={streaming} />
+                {permissions.map(p => (
+                  <PermissionCard key={p.id} request={p} onReply={decision => void reply(p, decision)} />
+                ))}
+                {busy && permissions.length === 0 && <div className="flex items-center gap-2 text-[12px] text-fg-3"><span className="size-2 animate-pulse rounded-full bg-warn" /> Agent bekerja…</div>}
+                {error && (
+                  <div className="rounded-[8px] border border-bad/50 bg-bad/10 px-3 py-2 text-[12.5px] text-[#ffb4ae] select-text" onClick={() => setError(null)} title="Klik untuk tutup">
+                    {error}
+                  </div>
+                )}
+              </div>
+            </div>
+            {showChanges && session && (
+              <aside className="flex w-[42%] max-w-[420px] min-w-[240px] shrink-0 flex-col gap-2 overflow-y-auto border-l border-line bg-canvas p-3">
+                <div className="text-[12.5px] font-bold text-fg-2">Changes</div>
+                {changes.length === 0 && (
+                  <div className="text-[12px] leading-relaxed text-fg-3">
+                    Belum ada file yang diubah. OpenCode melacak perubahan lewat git: file yang di-gitignore tidak muncul di sini.
+                  </div>
+                )}
+                {changes.map(c => (
+                  <div key={c.file} className="flex flex-col gap-1">
+                    <div className="font-mono text-[11.5px] text-fg-2">{c.file} <span className="text-good">+{c.additions}</span> <span className="text-bad">-{c.deletions}</span></div>
+                    <Patch patch={c.patch} />
+                  </div>
+                ))}
+              </aside>
+            )}
+          </div>
+
+          {/* Composer */}
+          <div className="shrink-0 border-t border-line bg-canvas p-3">
+            <div className="mx-auto flex max-w-[900px] flex-col gap-2 rounded-[10px] border-2 border-edge bg-black p-2 focus-within:border-edge-hover">
+              <textarea
+                className="composer min-h-[64px] w-full bg-transparent px-1 text-[13.5px] text-fg outline-none placeholder:text-fg-3"
+                rows={Math.min(12, Math.max(3, draft.split('\n').length))}
+                placeholder={!project ? 'Pilih folder project dulu…' : running ? 'Minta agent mengerjakan sesuatu… (Enter kirim, Shift+Enter baris baru)' : 'OpenCode belum running…'}
+                value={draft}
+                disabled={!project || !running}
+                onChange={e => setDraft(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    void send();
+                  }
+                }}
+              />
+              <div className="flex items-center gap-2">
+                <Combo
+                  className="w-[340px]"
+                  value={model}
+                  items={modelItems}
+                  rows={12}
+                  listWidth={520}
+                  onChange={value => void chooseModel(value)}
+                  placeholder={models.length ? 'Pilih model…' : 'Belum ada model (Settings → Providers)'}
+                  renderValue={item =>
+                    item ? (
+                      <span className="flex items-center gap-2">
+                        <span className="truncate font-semibold text-fg">{item.label}</span>
+                        <span className="truncate text-[11px] text-fg-3">{currentModel?.providerName}</span>
+                      </span>
+                    ) : undefined
+                  }
+                />
+                <span className="flex-1" />
+                {busy && (
+                  <button type="button" className="btn btn-sm btn-stop" onClick={() => void stop()} title="Hentikan agent">
+                    <Square size={13} fill="currentColor" /> Stop
+                  </button>
+                )}
+                <button type="button" className="btn btn-sm btn-primary" disabled={!draft.trim() || !project || !running || sending} onClick={() => void send()}>
+                  <Send size={14} /> {busy ? 'Kirim (steer)' : 'Kirim'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </main>
+      </div>
+
+      {!live && <div className="absolute right-3 bottom-3 rounded-[6px] bg-bad/80 px-2 py-1 text-[11px]">Koneksi ke launcher terputus…</div>}
+      {settings.open && <SettingsDialog initialProvider={settings.provider} onClose={() => setSettings({ open: false })} />}
+    </div>
+  );
+}
+
+function AgentBadge() {
+  const status = useCode(s => s.status);
+  const [busy, setBusy] = useState(false);
+  const agent = status?.agent ?? 'stopped';
+  const color = { running: 'bg-good', starting: 'bg-warn', failed: 'bg-bad', stopped: 'bg-idle' }[agent];
+  const act = async (action: string) => {
+    setBusy(true);
+    try {
+      await code.post(`/agent/${action}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="flex items-center gap-2 text-[12px] text-fg-2" title={status?.agentError ?? (status?.agentExe ? `OpenCode: ${status.agentExe}` : undefined)}>
+      <span className={`size-2 rounded-full ${color} ${agent === 'starting' ? 'animate-pulse' : ''}`} />
+      OpenCode {status?.agentVersion ? `v${status.agentVersion}` : ''} · {agent}
+      {agent === 'running' ? (
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void act('restart')} title="Restart OpenCode">
+          <RefreshCw size={13} />
+        </button>
+      ) : (
+        <button type="button" className="btn btn-sm btn-start" disabled={busy || agent === 'starting'} onClick={() => void act('start')}>
+          <Play size={13} /> Start
+        </button>
+      )}
+    </div>
+  );
+}
+
+function Banners({ onSettings }: { onSettings(provider?: string): void }) {
+  const status = useCode(s => s.status);
+  if (!status) return null;
+  return (
+    <>
+      {status.agent === 'failed' && status.agentError && (
+        <div className="rounded-[8px] border border-bad/50 bg-bad/10 px-3 py-2 text-[12.5px] text-[#ffb4ae] select-text">{status.agentError}</div>
+      )}
+      {status.modelsOn === 0 && (
+        <div className="flex items-center gap-3 rounded-[8px] border border-warn/50 bg-warn/10 px-3 py-2 text-[12.5px] text-[#ffe2a8]">
+          <span className="flex-1">Belum ada model yang aktif. Sambungkan provider dan nyalakan modelnya.</span>
+          <button type="button" className="btn btn-sm" onClick={() => onSettings()}>
+            Settings → Providers
+          </button>
+        </div>
+      )}
+    </>
+  );
+}
