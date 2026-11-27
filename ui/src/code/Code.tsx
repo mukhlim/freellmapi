@@ -654,7 +654,7 @@ export function Code() {
           {/* Composer */}
           <div className="shrink-0 p-3">
             <div
-              className="composer-box mx-auto flex max-w-[900px] flex-col gap-2 rounded-[16px] border-2 border-edge bg-black p-2 focus-within:border-edge-hover"
+              className="composer-box mx-auto flex max-w-[700px] flex-col gap-2 rounded-[16px] border-2 border-edge bg-black p-2 focus-within:border-edge-hover"
               onDragOver={e => {
                 if (e.dataTransfer.types.includes('Files')) e.preventDefault();
               }}
