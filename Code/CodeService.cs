@@ -63,7 +63,6 @@ internal sealed class CodeService : IAsyncDisposable
     private readonly CancellationTokenSource _shutdown = new();
     private readonly ModelFetcher _fetcher = new();
     private readonly CodeSettings _settings;
-    private System.Threading.Timer? _refreshTimer;
     private Task? _eventLoop;
     private bool _reloadPending;
     private int _statusQueued;
@@ -91,11 +90,7 @@ internal sealed class CodeService : IAsyncDisposable
     {
         await Gateway.StartAsync();
         WriteConfig();
-        int minutes = Math.Max(5, _settings.RefreshMinutes);
-        DateTimeOffset? oldest;
-        lock (_gate) oldest = _settings.Providers.Where(Usable).Select(p => p.FetchedAt ?? DateTimeOffset.MinValue).DefaultIfEmpty(DateTimeOffset.MinValue).Min();
-        bool stale = oldest is not { } at || DateTimeOffset.Now - at > TimeSpan.FromMinutes(minutes);
-        _refreshTimer = new System.Threading.Timer(_ => _ = FetchAllAsync(), null, stale ? TimeSpan.FromSeconds(3) : TimeSpan.FromMinutes(minutes), TimeSpan.FromMinutes(minutes));
+        // Models are fetched only on request: the picker's refresh button, Settings, or saving a provider.
     }
 
     // ───────────── Providers ─────────────
@@ -268,10 +263,11 @@ internal sealed class CodeService : IAsyncDisposable
         {
             var (baseUrl, key) = Endpoint(provider);
             if (provider.NeedsKey && string.IsNullOrEmpty(key)) throw new FetchException("Key belum di-set.");
-            var models = await _fetcher.FetchAsync(provider, baseUrl, key);
+            // One entry per id: a provider may list the same id twice, and a duplicate would break the merge and the config.
+            var models = (await _fetcher.FetchAsync(provider, baseUrl, key)).DistinctBy(m => m.Id).ToList();
             lock (_gate)
             {
-                var previous = provider.Models.ToDictionary(m => m.Id, m => m.On);
+                var previous = provider.Models.DistinctBy(m => m.Id).ToDictionary(m => m.Id, m => m.On);
                 bool first = previous.Count == 0;
                 foreach (var model in models)
                     model.On = previous.TryGetValue(model.Id, out bool on) ? on : DefaultOn(provider, model, models.Count, first);
@@ -584,7 +580,6 @@ internal sealed class CodeService : IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         await _shutdown.CancelAsync();
-        _refreshTimer?.Dispose();
         await Agent.StopAsync();
         Agent.Dispose();
         await Gateway.DisposeAsync();

@@ -72,6 +72,20 @@ export function Code() {
   useEffect(() => {
     void code.get<PickerModel[]>('/models').then(setModels).catch(() => {});
   }, [status?.revision]);
+  // Fetching from the providers happens only here (and in Settings): there is no timer.
+  const [refreshing, setRefreshing] = useState(false);
+  const refreshModels = async () => {
+    setRefreshing(true);
+    setError(null);
+    try {
+      await code.post('/providers/fetch-all');
+      setModels(await code.get<PickerModel[]>('/models'));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRefreshing(false);
+    }
+  };
   useEffect(() => {
     void code.get<Record<string, string>>('/session-models').then(setSessionModels).catch(() => {});
   }, []);
@@ -502,7 +516,7 @@ export function Code() {
                   items={modelItems}
                   rows={12}
                   onChange={value => void chooseModel(value)}
-                  placeholder={models.length ? 'Pilih model…' : 'Belum ada model (Settings → Providers)'}
+                  placeholder={models.length ? 'Pilih model…' : 'Belum ada model: klik refresh, atau Settings → Providers'}
                   renderValue={item =>
                     item ? (
                       <span className="flex items-center gap-2">
@@ -512,6 +526,16 @@ export function Code() {
                     ) : undefined
                   }
                 />
+                <button
+                  type="button"
+                  className="input-addon"
+                  disabled={refreshing}
+                  onClick={() => void refreshModels()}
+                  title="Ambil ulang daftar model dari semua provider"
+                  aria-label="Refresh model"
+                >
+                  <RefreshCw size={14} strokeWidth={2} className={refreshing ? 'animate-spin' : ''} />
+                </button>
                 {busy && (
                   <button type="button" className="input-addon addon-stop" onClick={() => void stop()} title="Hentikan agent" aria-label="Stop">
                     <Square size={13} fill="currentColor" />

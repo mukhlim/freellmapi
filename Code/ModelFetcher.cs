@@ -142,7 +142,8 @@ internal sealed class ModelFetcher : IDisposable
             .ThenByDescending(m => m.Score ?? -1)
             .ThenBy(m => m.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        // The router picks a free model itself, so it has no health of its own.
+        // The router picks a free model itself, so it has no health of its own. OpenRouter now lists it too: keep only ours.
+        sorted.RemoveAll(m => m.Id == FreeRouterId);
         sorted.Add(new ProviderModel { Id = FreeRouterId, Name = "OpenRouter Free (router otomatis)", Context = 200_000, Free = true, Router = true });
         return sorted;
     }
