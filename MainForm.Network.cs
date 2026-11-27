@@ -12,8 +12,9 @@ internal sealed partial class MainForm
 {
     private const int NetShowAfter = 250;  // ms a burst must last before the bar shows.
     private const int NetHoldFull = 500;   // ms a finished burst stays full before the bar empties.
+    private const int NetMaxWidth = 400;   // px (logical): the bar's widest.
 
-    // Takes all the space between the state detail and the labels on the right.
+    // Takes all the space between the state detail and the labels on the right; the bar is drawn inside it (PaintNetProgress).
     private readonly PaintedStatusLabel _netProgress = new() { Spring = true };
     private readonly System.Windows.Forms.Timer _netShowTimer = new() { Interval = NetShowAfter };
     private readonly System.Windows.Forms.Timer _netIdleTimer = new() { Interval = NetHoldFull };
@@ -150,11 +151,18 @@ internal sealed partial class MainForm
         }
     }
 
-    /// <summary>The black track is always there; the fill and the size only while a load shows.</summary>
+    /// <summary>
+    /// The black track is always there; the fill and the size only while a load shows. At most NetMaxWidth wide, centred on
+    /// the status bar as far as the label's room allows (the labels either side are not the same width).
+    /// </summary>
     private void PaintNetProgress(object? sender, PaintEventArgs e)
     {
         int insetX = LogicalToDeviceUnits(30), insetY = LogicalToDeviceUnits(2); // 30px spacer on each side.
-        var track = new Rectangle(insetX, insetY, _netProgress.Width - 2 * insetX - 1, _netProgress.Height - 2 * insetY - 1);
+        int room = _netProgress.Width - 2 * insetX - 1;
+        int width = Math.Min(room, LogicalToDeviceUnits(NetMaxWidth));
+        int centred = _statusBar.Width / 2 - _netProgress.Bounds.X - width / 2;
+        int x = Math.Clamp(centred, insetX, insetX + room - width);
+        var track = new Rectangle(x, insetY, width, _netProgress.Height - 2 * insetY - 1);
         if (track.Width <= 0 || track.Height <= 0) return;
         int radius = Math.Max(1, track.Height / 2); // Fully rounded: a pill.
 
