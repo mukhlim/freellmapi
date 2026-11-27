@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FileDiff, FolderOpen, FolderPlus, Search, X, RotateCw, MessageSquarePlus, Play, RefreshCw, Send, Settings2, Square, Trash2 } from 'lucide-react';
+import { FileDiff, FileText, FolderOpen, FolderPlus, Image, Paperclip, Search, X, RotateCw, MessageSquarePlus, Play, RefreshCw, Send, Settings2, Square, Trash2 } from 'lucide-react';
 import { Conversation, Patch, PermissionCard, type Streaming } from './Chat';
 import { SettingsDialog } from './Settings';
 import { ago, baseName, code, oc, onOcEvent, splitModel, tokens, useCode, type Message, type OcEvent, type PermissionRequest, type PickerModel, type Session } from './store';
@@ -8,6 +8,10 @@ import { Badge, Combo, HealthDot } from './widgets';
 
 
 const PICK_FOLDER = '\u0000pick';
+
+type Attachment = { name: string; mime: string; size: number; uri: string };
+const MAX_ATTACHMENT = 10 * 1024 * 1024;
+const fileSize = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
 
 export function Code() {
   const status = useCode(s => s.status);
@@ -23,6 +27,9 @@ export function Code() {
   const [sessionModels, setSessionModels] = useState<Record<string, string>>({});
   const [model, setModel] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  // Files going with the next prompt, read in as data URLs (OpenCode stores them inline with the message).
+  const [attachments, setAttachments] = useState<Attachment[]>([]);
+  const picker = useRef<HTMLInputElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [showChanges, setShowChanges] = useState(false);
@@ -251,9 +258,31 @@ export function Code() {
     }
   };
 
+  const attach = async (files: FileList | File[] | null) => {
+    const list = [...(files ?? [])];
+    if (!list.length) return;
+    const tooBig = list.filter(f => f.size > MAX_ATTACHMENT);
+    if (tooBig.length) setError(`Terlalu besar (maks ${MAX_ATTACHMENT / 1024 / 1024} MB per file): ${tooBig.map(f => f.name).join(', ')}`);
+    const read = await Promise.all(
+      list
+        .filter(f => f.size <= MAX_ATTACHMENT)
+        .map(
+          f =>
+            new Promise<Attachment>((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve({ name: f.name || 'clipboard', mime: f.type, size: f.size, uri: reader.result as string });
+              reader.onerror = () => reject(reader.error);
+              reader.readAsDataURL(f);
+            }),
+        ),
+    );
+    setAttachments(a => [...a, ...read.filter(r => !a.some(x => x.name === r.name && x.size === r.size))]);
+    composer.current?.focus();
+  };
+
   const send = async () => {
     const text = draft.trim();
-    if (!text || !project || !running || sending) return;
+    if ((!text && !attachments.length) || !project || !running || sending) return;
     setSending(true);
     setError(null);
     try {
@@ -273,9 +302,11 @@ export function Code() {
         }
         void loadSessions();
       }
+      const files = attachments.map(a => ({ uri: a.uri, name: a.name }));
       setDraft('');
+      setAttachments([]);
       stick.current = true;
-      await oc.post(`/api/session/${id}/prompt`, { text });
+      await oc.post(`/api/session/${id}/prompt`, { text, ...(files.length ? { files } : {}) });
       void loadMessages(id);
     } catch (e) {
       setError((e as Error).message);
@@ -512,7 +543,41 @@ export function Code() {
 
           {/* Composer */}
           <div className="shrink-0 p-3">
-            <div className="composer-box mx-auto flex max-w-[900px] flex-col gap-2 rounded-[16px] border-2 border-edge bg-black p-2 focus-within:border-edge-hover">
+            <div
+              className="composer-box mx-auto flex max-w-[900px] flex-col gap-2 rounded-[16px] border-2 border-edge bg-black p-2 focus-within:border-edge-hover"
+              onDragOver={e => {
+                if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+              }}
+              onDrop={e => {
+                if (!e.dataTransfer.files.length) return;
+                e.preventDefault();
+                void attach(e.dataTransfer.files);
+              }}
+            >
+              {attachments.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 px-1 pt-0.5">
+                  {attachments.map((a, i) => (
+                    <span key={a.name + i} className="attach-chip" title={`${a.name} · ${fileSize(a.size)}`}>
+                      {a.mime.startsWith('image/') ? <Image size={13} /> : <FileText size={13} />}
+                      <span className="max-w-[220px] truncate">{a.name}</span>
+                      <span className="text-fg-3">{fileSize(a.size)}</span>
+                      <button type="button" className="attach-remove" aria-label={`Lepas ${a.name}`} onClick={() => setAttachments(list => list.filter((_, j) => j !== i))}>
+                        <X size={12} />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+              <input
+                ref={picker}
+                type="file"
+                multiple
+                hidden
+                onChange={e => {
+                  void attach(e.target.files);
+                  e.target.value = '';
+                }}
+              />
               <textarea
                 ref={composer}
                 className="composer w-full bg-transparent px-1 text-[13.5px] leading-[20px] text-fg outline-none placeholder:text-fg-3"
@@ -521,6 +586,12 @@ export function Code() {
                 value={draft}
                 disabled={!project || !running}
                 onChange={e => setDraft(e.target.value)}
+                onPaste={e => {
+                  // Pasted files (a screenshot, files copied in Explorer) become attachments; pasted text stays text.
+                  if (!e.clipboardData.files.length) return;
+                  e.preventDefault();
+                  void attach(e.clipboardData.files);
+                }}
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
@@ -529,7 +600,16 @@ export function Code() {
                 }}
               />
               <div className="input-group group-open">
-                <span className="input-label">Model</span>
+                <button
+                  type="button"
+                  className="input-addon addon-first"
+                  disabled={!project || !running}
+                  onClick={() => picker.current?.click()}
+                  title="Lampirkan file (atau paste / drag ke sini)"
+                  aria-label="Lampirkan file"
+                >
+                  <Paperclip size={15} strokeWidth={2} />
+                </button>
                 <Combo
                   className="combo-bare min-w-0 flex-1"
                   value={model}
@@ -567,7 +647,7 @@ export function Code() {
                 <button
                   type="button"
                   className="input-addon"
-                  disabled={!draft.trim() || !project || !running || sending}
+                  disabled={(!draft.trim() && !attachments.length) || !project || !running || sending}
                   onClick={() => void send()}
                   title={busy ? 'Kirim sebagai arahan baru selagi agent bekerja (Enter)' : 'Kirim (Enter)'}
                   aria-label={busy ? 'Kirim (steer)' : 'Kirim'}

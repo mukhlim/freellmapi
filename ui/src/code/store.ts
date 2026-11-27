@@ -109,7 +109,7 @@ export type ReasoningPart = { type: 'reasoning'; text: string };
 export type Part = ToolPart | TextPart | ReasoningPart | { type: string; [key: string]: unknown };
 
 export type Message =
-  | { id: string; type: 'user'; text: string; time: { created: number } }
+  | { id: string; type: 'user'; text: string; files?: { name?: string; mime: string }[]; time: { created: number } }
   | {
       id: string;
       type: 'assistant';

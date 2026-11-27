@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { AlertTriangle, Brain, ChevronDown, FileEdit, FilePlus, FileSearch, FolderSearch, Globe, ListTodo, Loader2, ShieldQuestion, SquareTerminal, Wrench } from 'lucide-react';
+import { AlertTriangle, Brain, ChevronDown, FileEdit, FileText, Image, FilePlus, FileSearch, FolderSearch, Globe, ListTodo, Loader2, ShieldQuestion, SquareTerminal, Wrench } from 'lucide-react';
 import { Markdown } from './markdown';
 import type { Message, Part, PermissionRequest, ToolPart } from './store';
 
@@ -32,7 +32,14 @@ function MessageView({ message, streaming }: { message: Message; streaming?: { t
       return (
         <div className="flex justify-end">
           <div className="chat-text bubble-user max-w-[85%] px-3.5 py-2.5 whitespace-pre-wrap">
-            <span className="bubble-bg" aria-hidden />{(message as { text: string }).text}
+            <span className="bubble-bg" aria-hidden />
+            {(message as { text: string }).text}
+            {(message as { files?: { name?: string; mime: string }[] }).files?.map((f, i) => (
+              <span key={i} className="bubble-file">
+                {f.mime.startsWith('image/') ? <Image size={12} /> : <FileText size={12} />}
+                {f.name ?? f.mime}
+              </span>
+            ))}
           </div>
         </div>
       );
