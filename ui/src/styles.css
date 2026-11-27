@@ -940,3 +940,19 @@ html[data-view='code'] body {
   cursor: col-resize !important;
   user-select: none !important;
 }
+/* The model list's badges as table columns: health dot, context, Free, Vision/Router. Each badge fills its column. */
+.model-cols {
+  display: grid;
+  grid-template-columns: 8px 46px 38px 54px;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+.model-cols > span {
+  display: flex;
+  justify-content: center;
+}
+.model-cols .badge {
+  justify-content: center;
+  width: 100%;
+}

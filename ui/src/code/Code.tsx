@@ -419,12 +419,12 @@ export function Code() {
         group: m.providerName,
         search: m.id,
         badges: (
-          <span className="flex shrink-0 items-center gap-1">
-            {m.health !== 'unknown' && <HealthDot health={m.health} />}
-            {m.context ? <Badge tone="mono">{tokens(m.context)}</Badge> : null}
-            {m.free && <Badge tone="good">Free</Badge>}
-            {m.vision && <Badge>Vision</Badge>}
-            {m.router && <Badge tone="accent">Router</Badge>}
+          // Fixed columns (health, context, free, kind): an empty cell keeps its width, so every row lines up.
+          <span className="model-cols">
+            <span>{m.health !== 'unknown' && <HealthDot health={m.health} />}</span>
+            <span>{m.context ? <Badge tone="mono">{tokens(m.context)}</Badge> : null}</span>
+            <span>{m.free && <Badge tone="good">Free</Badge>}</span>
+            <span>{m.router ? <Badge tone="accent">Router</Badge> : m.vision ? <Badge>Vision</Badge> : null}</span>
           </span>
         ),
       })),
