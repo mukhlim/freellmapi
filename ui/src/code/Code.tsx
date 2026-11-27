@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FileDiff, FileText, FolderOpen, FolderPlus, Image, Paperclip, Search, X, RotateCw, MessageSquarePlus, Play, RefreshCw, Send, Settings2, Square, Trash2 } from 'lucide-react';
+import { FileDiff, FileText, FolderOpen, FolderPlus, Image, Menu, Paperclip, Search, X, RotateCw, MessageSquarePlus, Play, RefreshCw, Send, Settings2, Square, Trash2 } from 'lucide-react';
 import { Conversation, Patch, PermissionCard, type Streaming } from './Chat';
 import { SettingsDialog } from './Settings';
 import { ago, baseName, code, oc, onOcEvent, splitModel, tokens, useCode, type Message, type OcEvent, type PermissionRequest, type PickerModel, type Session } from './store';
@@ -12,6 +12,10 @@ const PICK_FOLDER = '\u0000pick';
 type Attachment = { name: string; mime: string; size: number; uri: string };
 const MAX_ATTACHMENT = 10 * 1024 * 1024;
 const fileSize = (bytes: number) => (bytes < 1024 ? `${bytes} B` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`);
+
+const SIDEBAR_MIN = 160;
+const SIDEBAR_MAX = 480;
+const SIDEBAR_DEFAULT = 230;
 
 export function Code() {
   const status = useCode(s => s.status);
@@ -27,6 +31,63 @@ export function Code() {
   const [sessionModels, setSessionModels] = useState<Record<string, string>>({});
   const [model, setModel] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  // The session sidebar, shown or hidden from the hamburger; remembered per viewer (a convenience, so storage may fail).
+  const [sidebar, setSidebar] = useState(() => {
+    try {
+      return localStorage.getItem('code.sidebar') !== 'hidden';
+    } catch {
+      return true;
+    }
+  });
+  // Its width, set by dragging the splitter on its right edge (double-click: back to the default).
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem('code.sidebarWidth'));
+      return saved >= SIDEBAR_MIN && saved <= SIDEBAR_MAX ? saved : SIDEBAR_DEFAULT;
+    } catch {
+      return SIDEBAR_DEFAULT;
+    }
+  });
+  const saveSidebarWidth = (width: number) => {
+    try {
+      localStorage.setItem('code.sidebarWidth', String(width));
+    } catch {
+      /* not remembered */
+    }
+  };
+  const dragSidebar = (down: React.PointerEvent<HTMLDivElement>) => {
+    if (down.button !== 0) return;
+    down.preventDefault();
+    const handle = down.currentTarget;
+    handle.setPointerCapture(down.pointerId);
+    const startX = down.clientX;
+    const startWidth = sidebarWidth;
+    let width = startWidth;
+    document.body.classList.add('resizing-x');
+    const move = (e: PointerEvent) => {
+      width = Math.round(Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, startWidth + e.clientX - startX)));
+      setSidebarWidth(width);
+    };
+    const up = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+      document.body.classList.remove('resizing-x');
+      saveSidebarWidth(width);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  };
+  const toggleSidebar = () =>
+    setSidebar(open => {
+      try {
+        localStorage.setItem('code.sidebar', open ? 'hidden' : 'shown');
+      } catch {
+        /* not remembered */
+      }
+      return !open;
+    });
   // Files going with the next prompt, read in as data URLs (OpenCode stores them inline with the message).
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const picker = useRef<HTMLInputElement>(null);
@@ -381,6 +442,16 @@ export function Code() {
     <div className="@container relative flex h-full flex-col bg-code text-fg">
       {/* Top bar: styled like the browser header over the dashboard (frameless buttons, then the project as the "address"). */}
       <header className="navbar" style={{ zoom: headerZoom }}>
+        <button
+          type="button"
+          className="nav-icon nav-square"
+          title={sidebar ? 'Sembunyikan daftar session' : 'Tampilkan daftar session'}
+          aria-label="Daftar session"
+          aria-pressed={sidebar}
+          onClick={toggleSidebar}
+        >
+          <Menu size={18} strokeWidth={1.7} />
+        </button>
         <button type="button" className="nav-icon" title="Pilih folder untuk project baru" onClick={() => void chooseProject(PICK_FOLDER)}>
           <FolderPlus size={18} strokeWidth={1.7} />
           <span>New Project</span>
@@ -417,7 +488,31 @@ export function Code() {
 
       <div className="flex min-h-0 flex-1">
         {/* Sessions */}
-        <aside className="code-sidebar flex w-[190px] shrink-0 @4xl:w-[250px] flex-col border-r border-line">
+        <aside className={`code-sidebar relative ${sidebar ? 'flex' : 'hidden'} shrink-0 flex-col border-r border-line`} style={{ width: sidebarWidth }}>
+          <div
+            className="splitter-x"
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Lebar daftar session"
+            aria-valuenow={sidebarWidth}
+            aria-valuemin={SIDEBAR_MIN}
+            aria-valuemax={SIDEBAR_MAX}
+            tabIndex={0}
+            title="Geser untuk mengubah lebar (klik dua kali: lebar awal)"
+            onPointerDown={dragSidebar}
+            onDoubleClick={() => {
+              setSidebarWidth(SIDEBAR_DEFAULT);
+              saveSidebarWidth(SIDEBAR_DEFAULT);
+            }}
+            onKeyDown={e => {
+              const step = e.key === 'ArrowLeft' ? -16 : e.key === 'ArrowRight' ? 16 : 0;
+              if (!step) return;
+              e.preventDefault();
+              const width = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, sidebarWidth + step));
+              setSidebarWidth(width);
+              saveSidebarWidth(width);
+            }}
+          />
           {/* Same height as the session header beside it, so the two lines up. */}
           <div className="flex h-9 shrink-0 items-center border-b border-line px-2">
             <label className="flex h-[26px] w-full min-w-0 items-center gap-1.5 rounded-[6px] border border-edge bg-black px-2 text-fg-3 focus-within:border-edge-hover">
