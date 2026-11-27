@@ -477,7 +477,7 @@ export function Code() {
           </div>
 
           {/* Composer */}
-          <div className="shrink-0 border-t border-line p-3">
+          <div className="shrink-0 p-3">
             <div className="composer-box mx-auto flex max-w-[900px] flex-col gap-2 rounded-[16px] border-2 border-edge bg-black p-2 focus-within:border-edge-hover">
               <textarea
                 ref={composer}
