@@ -418,10 +418,11 @@ export function Code() {
         label: m.name,
         group: m.providerName,
         search: m.id,
+        // Health leads the row, left of the name; a model without it keeps the empty cell.
+        lead: m.health !== 'unknown' ? <HealthDot health={m.health} /> : null,
         badges: (
-          // Fixed columns (health, context, free, kind): an empty cell keeps its width, so every row lines up.
+          // Fixed columns (context, free, kind): an empty cell keeps its width, so every row lines up.
           <span className="model-cols">
-            <span>{m.health !== 'unknown' && <HealthDot health={m.health} />}</span>
             <span>{m.context ? <Badge tone="mono">{tokens(m.context)}</Badge> : null}</span>
             <span>{m.free && <Badge tone="good">Free</Badge>}</span>
             <span>{m.router ? <Badge tone="accent">Router</Badge> : m.vision ? <Badge>Vision</Badge> : null}</span>

@@ -24,7 +24,8 @@ export function Toggle({ on, onChange, disabled, title, size = 'sm' }: { on: boo
 // ── Combo: custom dropdown. Tail toward the field, zebra rows, whole-row height with row snapping, native-like keyboard,
 // and a search box instead of the field when there are more than 10 items. ──
 
-export type ComboItem = { value: string; label: string; hint?: ReactNode; group?: string; badges?: ReactNode; search?: string };
+// lead: a fixed-width cell before the label (e.g. a status dot); give every item one, empty or not, so the labels line up.
+export type ComboItem = { value: string; label: string; hint?: ReactNode; group?: string; badges?: ReactNode; search?: string; lead?: ReactNode };
 
 const ROW = 30;
 
@@ -217,6 +218,7 @@ export function Combo({
                   onMouseDown={event => event.preventDefault()}
                   onClick={() => pick(row.item)}
                 >
+                  {'lead' in row.item && <span className="combo-lead">{row.item.lead}</span>}
                   <span className="min-w-0 flex-1 truncate">{row.item.label}</span>
                   {row.item.badges}
                   {row.item.hint && <span className="shrink-0 text-[11px] text-fg-3">{row.item.hint}</span>}
