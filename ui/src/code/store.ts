@@ -57,8 +57,7 @@ export type Provider = {
   models: ProviderModel[];
 };
 
-export type Preset = { id: string; name: string; baseUrl: string; keysUrl: string | null; note: string; needsKey: boolean };
-export type Providers = { providers: Provider[]; presets: Preset[] };
+export type Providers = { providers: Provider[] };
 
 // CodeModel (ModelFetcher.cs): what the composer's picker offers. key = "lt-<provider>/<model>".
 export type PickerModel = {

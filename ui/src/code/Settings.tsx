@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Check, Copy, Eye, EyeOff, FlipHorizontal2, Pencil, Plug, Plus, RefreshCw, Search, Server, Settings2, Star, Trash2, X, Zap } from 'lucide-react';
-import { code, tokens, useCode, type Preset, type Provider, type ProviderModel, type Providers } from './store';
+import { code, tokens, useCode, type Provider, type ProviderModel, type Providers } from './store';
 import { Badge, Combo, HealthDot, Toggle } from './widgets';
 
 type Page = 'providers' | 'general';
 
-// Code → Settings: a window over the Code pane. Providers: the list (connected / not configured, presets, custom), and for
+// Code → Settings: a window over the Code pane. Providers: the list (connected / not configured, custom), and for
 // the chosen one its address and key and its models (fetch, all on/off, invert, filter, on/off and default per model).
 export function SettingsDialog({ onClose, initialProvider }: { onClose(): void; initialProvider?: string }) {
   const [page, setPage] = useState<Page>('providers');
@@ -57,7 +57,7 @@ function NavItem({ icon, label, active, onClick }: { icon: ReactNode; label: str
 
 // ───────────── Providers ─────────────
 
-type Selection = { kind: 'provider'; id: string } | { kind: 'preset'; id: string } | { kind: 'custom' };
+type Selection = { kind: 'provider'; id: string } | { kind: 'custom' };
 type Filter = 'all' | 'connected' | 'error' | 'off';
 
 function useProviders() {
@@ -78,23 +78,20 @@ function ProvidersPage({ initial }: { initial?: string }) {
   const [query, setQuery] = useState('');
 
   const providers = data?.providers ?? [];
-  const presets = data?.presets ?? [];
   const state = (p: Provider): Filter => (p.connected ? 'connected' : p.error && p.enabled ? 'error' : 'off');
   const counts = {
-    all: providers.length + presets.length,
+    all: providers.length,
     connected: providers.filter(p => state(p) === 'connected').length,
     error: providers.filter(p => state(p) === 'error').length,
-    off: providers.filter(p => state(p) === 'off').length + presets.length,
+    off: providers.filter(p => state(p) === 'off').length,
   };
   const q = query.trim().toLowerCase();
   const match = (name: string, url: string) => !q || name.toLowerCase().includes(q) || url.toLowerCase().includes(q);
   const shownProviders = providers.filter(p => (filter === 'all' || state(p) === filter) && match(p.name, p.baseUrl));
-  const shownPresets = filter === 'all' || filter === 'off' ? presets.filter(p => match(p.name, p.baseUrl)) : [];
   const connected = shownProviders.filter(p => p.connected);
   const others = shownProviders.filter(p => !p.connected);
 
   const current = selection.kind === 'provider' ? providers.find(p => p.id === selection.id) : undefined;
-  const preset = selection.kind === 'preset' ? presets.find(p => p.id === selection.id) : undefined;
 
   return (
     <div className="flex h-full min-h-0">
@@ -127,20 +124,16 @@ function ProvidersPage({ initial }: { initial?: string }) {
           {connected.map(p => (
             <ProviderRow key={p.id} name={p.name} dot={state(p)} selected={current?.id === p.id} onClick={() => setSelection({ kind: 'provider', id: p.id })} />
           ))}
-          {others.length + shownPresets.length > 0 && <GroupTitle>Not configured</GroupTitle>}
+          {others.length > 0 && <GroupTitle>Not configured</GroupTitle>}
           {others.map(p => (
             <ProviderRow key={p.id} name={p.name} dot={state(p)} selected={current?.id === p.id} onClick={() => setSelection({ kind: 'provider', id: p.id })} />
-          ))}
-          {shownPresets.map(p => (
-            <ProviderRow key={p.id} name={p.name} dot="off" selected={preset?.id === p.id} onClick={() => setSelection({ kind: 'preset', id: p.id })} />
           ))}
         </div>
       </aside>
       <section className="min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-4 @5xl:p-5">
         {current && <ProviderDetail key={current.id} provider={current} reload={load} onRemoved={() => setSelection({ kind: 'provider', id: 'freellmapi' })} />}
-        {preset && <ProviderForm key={preset.id} preset={preset} onSaved={id => setSelection({ kind: 'provider', id })} />}
         {selection.kind === 'custom' && <ProviderForm key="custom" onSaved={id => setSelection({ kind: 'provider', id })} />}
-        {!current && !preset && selection.kind !== 'custom' && <div className="text-fg-3">Pilih provider di kiri.</div>}
+        {!current && selection.kind !== 'custom' && <div className="text-fg-3">Pilih provider di kiri.</div>}
       </section>
     </div>
   );
@@ -303,20 +296,19 @@ function ProviderDetail({ provider, reload, onRemoved }: { provider: Provider; r
   );
 }
 
-function ProviderForm({ provider, preset, onSaved, onCancel }: { provider?: Provider; preset?: Preset; onSaved(id: string): void; onCancel?(): void }) {
-  const [name, setName] = useState(provider?.name ?? preset?.name ?? '');
-  const [url, setUrl] = useState(provider?.baseUrl ?? preset?.baseUrl ?? 'http://127.0.0.1:8317/v1');
+function ProviderForm({ provider, onSaved, onCancel }: { provider?: Provider; onSaved(id: string): void; onCancel?(): void }) {
+  const [name, setName] = useState(provider?.name ?? '');
+  const [url, setUrl] = useState(provider?.baseUrl ?? 'http://127.0.0.1:8317/v1');
   const [key, setKey] = useState('');
   const [reveal, setReveal] = useState(false);
   const { busy, message, run } = useAction();
   const fixedUrl = provider?.kind === 'openrouter';
-  const needsKey = provider ? provider.needsKey : preset ? preset.needsKey : !/^https?:\/\/(127\.0\.0\.1|localhost)/.test(url);
+  const needsKey = provider ? provider.needsKey : !/^https?:\/\/(127\.0\.0\.1|localhost)/.test(url);
 
   const submit = () =>
     run('save', async () => {
       const result = await code.post('/providers', {
         id: provider?.id ?? null,
-        presetId: preset?.id ?? null,
         name,
         baseUrl: fixedUrl ? null : url,
         key: key || null,
@@ -330,11 +322,10 @@ function ProviderForm({ provider, preset, onSaved, onCancel }: { provider?: Prov
       {!provider && (
         <div className="flex items-center gap-3">
           <Monogram name={name || 'C'} large />
-          <h3 className="text-[19px] font-bold">{preset ? preset.name : 'Add custom provider'}</h3>
+          <h3 className="text-[19px] font-bold">Add custom provider</h3>
         </div>
       )}
-      {preset && <p className="text-[12.5px] text-fg-2">{preset.note}</p>}
-      {!provider && !preset && <p className="text-[12.5px] text-fg-2">Endpoint OpenAI-compatible apa pun: router lokal (EasyProxy, 9Router, OmniRouter, LiteLLM), Ollama, atau API cloud.</p>}
+      {!provider && <p className="text-[12.5px] text-fg-2">Endpoint OpenAI-compatible apa pun: router lokal (EasyProxy, 9Router, OmniRouter, LiteLLM), Ollama, atau API cloud.</p>}
       <label className="flex flex-col gap-1.5">
         <span className="text-[12.5px] text-fg-2">Nama</span>
         <input className="input" value={name} onChange={event => setName(event.target.value)} placeholder="EasyProxy" />
@@ -359,11 +350,6 @@ function ProviderForm({ provider, preset, onSaved, onCancel }: { provider?: Prov
           </button>
         </div>
       </label>
-      {preset?.keysUrl && (
-        <p className="text-[12px] text-fg-3">
-          Ambil key di <span className="font-mono text-accent-2 select-text">{preset.keysUrl}</span>
-        </p>
-      )}
       {message && <div className={`rounded-[8px] border px-3 py-2 text-[12.5px] ${message.ok ? 'border-good/50 bg-good/10 text-[#b9efbe]' : 'border-bad/50 bg-bad/10 text-[#ffb4ae]'}`}>{message.text}</div>}
       <div className="flex justify-end gap-2">
         {provider?.hasKey && (

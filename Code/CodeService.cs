@@ -28,12 +28,10 @@ internal sealed record ProviderDto(
     bool Connected, bool Fetching, string? Error, DateTimeOffset? FetchedAt, int OnCount, bool Removable, string? KeysUrl, string? Note,
     List<ProviderModel> Models);
 
-internal sealed record PresetDto(string Id, string Name, string BaseUrl, string? KeysUrl, string Note, bool NeedsKey);
-
-internal sealed record ProvidersDto(List<ProviderDto> Providers, List<PresetDto> Presets);
+internal sealed record ProvidersDto(List<ProviderDto> Providers);
 
 /// <summary>Add (Id null) or edit a provider. Key: null keeps the saved one; ClearKey removes it.</summary>
-internal sealed record ProviderSaveRequest(string? Id, string? PresetId, string? Name, string? BaseUrl, string? Key, bool? ClearKey, bool? Enabled, bool? FreeOnly);
+internal sealed record ProviderSaveRequest(string? Id, string? Name, string? BaseUrl, string? Key, bool? ClearKey, bool? Enabled, bool? FreeOnly);
 
 /// <summary>Switch models on or off: the listed ids, or every model ("on", "off", "invert"), optionally limited to <c>Ids</c>.</summary>
 internal sealed record ModelToggleRequest(string[]? On, string[]? Off, string? All, string[]? Ids);
@@ -132,24 +130,18 @@ internal sealed class CodeService : IAsyncDisposable
     {
         lock (_gate)
         {
-            var providers = _settings.Providers.Select(ToDto).ToList();
-            var presets = ProviderPresets.All
-                .Where(p => _settings.Provider(p.Id) == null)
-                .Select(p => new PresetDto(p.Id, p.Name, p.BaseUrl, p.KeysUrl, p.Note, !ProviderConfig.IsLocalUrl(p.BaseUrl)))
-                .ToList();
-            return new ProvidersDto(providers, presets);
+            return new ProvidersDto(_settings.Providers.Select(ToDto).ToList());
         }
     }
 
     private ProviderDto ToDto(ProviderConfig p)
     {
-        var preset = ProviderPresets.Find(p.Id);
-        string? keysUrl = p.Kind switch { "openrouter" => "https://openrouter.ai/keys", "freellmapi" => null, _ => preset?.KeysUrl };
+        string? keysUrl = p.Kind == "openrouter" ? "https://openrouter.ai/keys" : null;
         string? note = p.Kind switch
         {
             "freellmapi" => "Server FreeLLMAPI lokal; key = unified API key dari database-nya (dibaca otomatis).",
             "openrouter" => "Key OpenRouter sendiri. Free only: hanya model gratis, dan tiap request dikunci max_price = 0 (tidak pernah ditagih).",
-            _ => preset?.Note ?? "Provider OpenAI-compatible milik sendiri.",
+            _ => "Provider OpenAI-compatible milik sendiri.",
         };
         bool connected = Usable(p) && p.Error == null && p.Models.Count > 0;
         string baseUrl = p.Kind == "freellmapi" ? Endpoint(p).BaseUrl : p.BaseUrl;
@@ -179,13 +171,12 @@ internal sealed class CodeService : IAsyncDisposable
             if (request.Id is { Length: > 0 } && provider == null) return OpResult.Fail("Provider tidak ada.");
             if (provider == null)
             {
-                var preset = request.PresetId is { } presetId ? ProviderPresets.Find(presetId) : null;
-                string name = (request.Name ?? preset?.Name ?? "").Trim();
-                string url = (request.BaseUrl ?? preset?.BaseUrl ?? "").Trim().TrimEnd('/');
+                string name = (request.Name ?? "").Trim();
+                string url = (request.BaseUrl ?? "").Trim().TrimEnd('/');
                 if (name.Length == 0) return OpResult.Fail("Nama provider wajib diisi.");
                 if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https"))
                     return OpResult.Fail("Address harus URL http(s), mis. http://127.0.0.1:8317/v1.");
-                provider = new ProviderConfig { Id = preset?.Id ?? NewId(name), Name = name, Kind = "openai", BaseUrl = url };
+                provider = new ProviderConfig { Id = NewId(name), Name = name, Kind = "openai", BaseUrl = url };
                 _settings.Providers.Add(provider);
             }
             else
@@ -223,7 +214,7 @@ internal sealed class CodeService : IAsyncDisposable
         if (slug.Length == 0) slug = "custom";
         if (slug.Length > 24) slug = slug[..24].TrimEnd('-');
         string id = slug;
-        for (int n = 2; _settings.Provider(id) != null || BuiltIn.Contains(id) || ProviderPresets.Find(id) != null; n++) id = $"{slug}-{n}";
+        for (int n = 2; _settings.Provider(id) != null || BuiltIn.Contains(id); n++) id = $"{slug}-{n}";
         return id;
     }
 
