@@ -17,6 +17,9 @@ internal sealed partial class MainForm
 
     private int HeaderHeight => LogicalToDeviceUnits(46);
 
+    /// <summary>The pane headers' height in screen pixels, for web panes that draw a header of their own (the Code pane).</summary>
+    internal int HeaderPixels => _navBar?.Height is > 0 and var h ? h : HeaderHeight;
+
     private Panel NewHeader()
     {
         var header = new Panel

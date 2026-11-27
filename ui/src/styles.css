@@ -674,3 +674,69 @@ html[data-view='code'] body {
   color: var(--color-fg);
   box-shadow: inset 0 0 0 1px rgb(75 141 248 / 0.45);
 }
+
+/* ── Code pane top bar: the same look as the native browser header over the dashboard (MainForm.Header.cs):
+   46px, #1A212E, an edge line below, icon-only buttons with no frame, and the address as a black pill. ── */
+.navbar {
+  display: flex;
+  align-items: center;
+  height: 46px;
+  flex-shrink: 0;
+  padding: 8px 6px 9px;
+  background: #1a212e;
+  border-bottom: 1px solid var(--color-edge);
+}
+.nav-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 30px;
+  height: 29px;
+  flex-shrink: 0;
+  padding: 0 8px 0 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #eef1f6;
+  cursor: pointer;
+}
+.nav-icon:hover:enabled {
+  background: var(--color-hover);
+}
+.nav-icon:focus-visible {
+  outline: 2px solid var(--color-accent-2);
+  outline-offset: -2px;
+}
+.nav-icon:disabled {
+  color: #5d6678;
+  cursor: default;
+}
+.nav-dot {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px #1a212e;
+}
+.combo-pill .combo-field {
+  height: 29px;
+}
+.combo-pill .combo-button,
+.combo-pill .input-group {
+  border-radius: 999px;
+  padding: 0 10px;
+  font-family: 'Cascadia Mono', ui-monospace, monospace;
+  font-size: 12px;
+  font-weight: 350;
+  color: #c9d2e0;
+}
+.combo-pill .input-group {
+  height: 29px;
+}

@@ -21,6 +21,9 @@ internal static class CodeApi
     {
         var group = api.MapGroup("/code");
         group.MapGet("/status", () => code.Status());
+        // The native headers' height in screen pixels: the Code pane's top bar scales itself to it (Windows text size and
+        // zoom scale the web pane but not the native headers).
+        group.MapGet("/shell", () => form.OnUi(() => new ShellMetrics(form.HeaderPixels)));
         group.MapGet("/models", () => code.PickerModels());
         group.MapGet("/session-models", () => code.SessionModels());
         group.MapGet("/providers", () => code.Providers());
@@ -160,3 +163,5 @@ internal static class CodeApi
         }
     }
 }
+
+internal sealed record ShellMetrics(int HeaderPx);
