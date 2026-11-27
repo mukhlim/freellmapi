@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FileDiff, FolderOpen, FolderPlus, RotateCw, MessageSquarePlus, Play, RefreshCw, Send, Settings2, Square, Trash2 } from 'lucide-react';
+import { FileDiff, FolderOpen, FolderPlus, Search, X, RotateCw, MessageSquarePlus, Play, RefreshCw, Send, Settings2, Square, Trash2 } from 'lucide-react';
 import { Conversation, Patch, PermissionCard, type Streaming } from './Chat';
 import { SettingsDialog } from './Settings';
 import { ago, baseName, code, oc, onOcEvent, splitModel, tokens, useCode, type Message, type OcEvent, type PermissionRequest, type PickerModel, type Session } from './store';
@@ -30,6 +30,7 @@ export function Code() {
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [showChanges, setShowChanges] = useState(false);
+  const [sessionQuery, setSessionQuery] = useState('');
   const [changes, setChanges] = useState<{ file: string; patch: string; additions: number; deletions: number; status: string }[]>([]);
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -41,6 +42,7 @@ export function Code() {
   const busy = !!sessionId && !!status?.busySessions.includes(sessionId);
 
   // ── Project ──
+  useEffect(() => setSessionQuery(''), [project]);
   useEffect(() => {
     if (!project && status?.projects.length) setProject(status.projects[0]);
   }, [status?.projects, project]);
@@ -295,6 +297,10 @@ export function Code() {
   const currentModel = models.find(m => m.key === model);
 
   const session = sessions.find(s => s.id === sessionId);
+  const sessionNeedle = sessionQuery.trim().toLowerCase();
+  const shownSessions = sessionNeedle
+    ? sessions.filter(s => `${s.title ?? ''} ${s.model?.id ?? ''}`.toLowerCase().includes(sessionNeedle))
+    : sessions;
   const headerZoom = useNativeHeaderZoom();
 
   return (
@@ -337,10 +343,40 @@ export function Code() {
 
       <div className="flex min-h-0 flex-1">
         {/* Sessions */}
-        <aside className="flex w-[190px] shrink-0 @4xl:w-[250px] flex-col border-r border-line bg-canvas">
+        <aside className="flex w-[190px] shrink-0 @4xl:w-[250px] flex-col border-r border-line">
+          {/* Same height as the session header beside it, so the two lines up. */}
+          <div className="flex h-9 shrink-0 items-center border-b border-line px-2">
+            <label className="flex h-[26px] w-full min-w-0 items-center gap-1.5 rounded-[6px] border border-edge bg-black px-2 text-fg-3 focus-within:border-edge-hover">
+              <Search size={13} className="shrink-0" />
+              <input
+                className="min-w-0 flex-1 bg-transparent text-[12px] text-fg outline-none placeholder:text-fg-3"
+                placeholder="Cari session…"
+                aria-label="Cari session"
+                value={sessionQuery}
+                disabled={!project}
+                onChange={e => setSessionQuery(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Escape' && sessionQuery) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setSessionQuery('');
+                  }
+                }}
+              />
+              {sessionQuery && (
+                <button type="button" className="grid size-4 shrink-0 place-items-center rounded hover:text-fg" title="Hapus pencarian" onClick={() => setSessionQuery('')}>
+                  <X size={12} />
+                </button>
+              )}
+            </label>
+          </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-2">
-            {sessions.length === 0 && <div className="px-2 py-4 text-[12px] text-fg-3">{project ? 'Belum ada session di folder ini.' : 'Pilih folder project dulu.'}</div>}
-            {sessions.map(s => (
+            {shownSessions.length === 0 && (
+              <div className="px-2 py-4 text-[12px] text-fg-3">
+                {!project ? 'Pilih folder project dulu.' : sessions.length === 0 ? 'Belum ada session di folder ini.' : 'Tidak ada session yang cocok.'}
+              </div>
+            )}
+            {shownSessions.map(s => (
               <div
                 key={s.id}
                 role="button"
@@ -431,7 +467,7 @@ export function Code() {
           </div>
 
           {/* Composer */}
-          <div className="shrink-0 border-t border-line bg-canvas p-3">
+          <div className="shrink-0 border-t border-line p-3">
             <div className="mx-auto flex max-w-[900px] flex-col gap-2 rounded-[10px] border-2 border-edge bg-black p-2 focus-within:border-edge-hover">
               <textarea
                 className="composer min-h-[64px] w-full bg-transparent px-1 text-[13.5px] text-fg outline-none placeholder:text-fg-3"
