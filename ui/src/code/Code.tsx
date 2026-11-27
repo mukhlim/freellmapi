@@ -301,10 +301,6 @@ export function Code() {
     <div className="@container relative flex h-full flex-col bg-code text-fg">
       {/* Top bar: styled like the browser header over the dashboard (frameless buttons, then the project as the "address"). */}
       <header className="navbar" style={{ zoom: headerZoom }}>
-        <button type="button" className="nav-icon" title="Pilih folder project lain" onClick={() => void chooseProject(PICK_FOLDER)}>
-          <FolderPlus size={18} strokeWidth={1.7} />
-          <span>Open folder</span>
-        </button>
         <button type="button" className="nav-icon" title="Mulai session baru di folder ini" disabled={!project || !running} onClick={() => setSessionId(null)}>
           <MessageSquarePlus size={18} strokeWidth={1.7} />
           <span>Session baru</span>
@@ -325,6 +321,10 @@ export function Code() {
             ) : undefined
           }
         />
+        <button type="button" className="nav-icon" title="Pilih folder project lain" onClick={() => void chooseProject(PICK_FOLDER)}>
+          <FolderPlus size={18} strokeWidth={1.7} />
+          <span>Open folder</span>
+        </button>
         <button type="button" className="nav-icon" onClick={() => setSettings({ open: true })} title="Providers, model, OpenCode">
           <Settings2 size={18} strokeWidth={1.7} />
           <span>Settings</span>
