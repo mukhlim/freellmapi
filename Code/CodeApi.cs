@@ -60,6 +60,8 @@ internal static class CodeApi
             code.SetSessionModel(request.SessionId, request.Model);
             return OpResult.Success;
         });
+        group.MapGet("/prompt-history", () => code.PromptHistory());
+        group.MapPost("/prompt-history", (PromptRequest request) => code.AddPrompt(request.Text ?? ""));
         group.MapPost("/open-folder", (ProjectRequest request) =>
         {
             if (!Directory.Exists(request.Path)) return OpResult.Fail("Folder tidak ada.");

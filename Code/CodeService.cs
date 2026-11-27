@@ -43,6 +43,8 @@ internal sealed record ProjectRequest(string Path);
 
 internal sealed record SessionModelRequest(string SessionId, string Model);
 
+internal sealed record PromptRequest(string Text);
+
 /// <summary>One message to the Code pane's live socket: "status" (CodeStatusDto) or "oc" (an OpenCode event).</summary>
 internal sealed record CodeLiveMessage(string Type, object Data);
 
@@ -448,6 +450,32 @@ internal sealed class CodeService : IAsyncDisposable
     public Dictionary<string, string> SessionModels()
     {
         lock (_gate) return new Dictionary<string, string>(_settings.SessionModels);
+    }
+
+    private const int PromptHistoryMax = 200;
+    private const int PromptHistoryMaxLength = 16 * 1024;
+
+    /// <summary>Puts a sent prompt at the front of the history (an identical older entry moves up instead of repeating).</summary>
+    public List<string> AddPrompt(string text)
+    {
+        text = text.Trim();
+        lock (_gate)
+        {
+            if (text.Length is > 0 and <= PromptHistoryMaxLength)
+            {
+                _settings.PromptHistory.RemoveAll(p => p == text);
+                _settings.PromptHistory.Insert(0, text);
+                if (_settings.PromptHistory.Count > PromptHistoryMax)
+                    _settings.PromptHistory.RemoveRange(PromptHistoryMax, _settings.PromptHistory.Count - PromptHistoryMax);
+                _settings.Save();
+            }
+            return [.. _settings.PromptHistory];
+        }
+    }
+
+    public List<string> PromptHistory()
+    {
+        lock (_gate) return [.. _settings.PromptHistory];
     }
 
     public CodeStatusDto Status()

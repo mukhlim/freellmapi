@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { FileDiff, FileText, FolderOpen, FolderPlus, Image, Menu, Paperclip, Search, X, RotateCw, MessageSquarePlus, Play, RefreshCw, Send, Settings2, Square, Trash2 } from 'lucide-react';
 import { Conversation, Patch, PermissionCard, type Streaming } from './Chat';
 import { SettingsDialog } from './Settings';
+import { caretLine } from './caret';
 import { ago, baseName, code, oc, onOcEvent, splitModel, tokens, useCode, type Message, type OcEvent, type PermissionRequest, type PickerModel, type Session } from './store';
 import { DEFAULT_PERMISSION_MODE, modeOf, PERMISSION_MODES, permissionRules, type PermissionMode } from './permissions';
 import { Badge, Combo, HealthDot } from './widgets';
@@ -115,6 +117,35 @@ export function Code() {
     el.style.height = `${Math.min(el.scrollHeight, max)}px`;
     el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden';
   }, [draft]);
+
+  // Sent prompts, most recent first, kept by the launcher (code.json) so they survive a restart.
+  // Arrow up on the composer's first visual line recalls an older one, arrow down on its last line a newer one;
+  // past the newest, the text that was being typed comes back. Editing a recalled prompt makes it the typed text.
+  const [history, setHistory] = useState<string[]>([]);
+  const historyAt = useRef(-1);
+  const typed = useRef('');
+  useEffect(() => {
+    void code.get<string[]>('/prompt-history').then(setHistory).catch(() => {});
+  }, []);
+  const recall = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    const up = e.key === 'ArrowUp';
+    if ((!up && e.key !== 'ArrowDown') || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return;
+    const el = e.currentTarget;
+    if (el.selectionStart !== el.selectionEnd) return;
+    const line = caretLine(el);
+    if (up ? !line.first : !line.last) return;
+    let at = historyAt.current;
+    if (up ? at + 1 >= history.length : at < 0) return; // nothing further: the caret just moves to the start / end
+    if (up && at < 0) typed.current = draft;
+    at += up ? 1 : -1;
+    historyAt.current = at;
+    e.preventDefault();
+    flushSync(() => setDraft(at < 0 ? typed.current : history[at]));
+    // Up leaves the caret at the start and down at the end, so holding the key keeps walking the history.
+    const pos = up ? 0 : el.value.length;
+    el.setSelectionRange(pos, pos);
+    el.scrollTop = up ? 0 : el.scrollHeight;
+  };
 
   // ── Project ──
   useEffect(() => setSessionQuery(''), [project]);
@@ -364,6 +395,12 @@ export function Code() {
         void loadSessions();
       }
       const files = attachments.map(a => ({ uri: a.uri, name: a.name }));
+      if (text) {
+        setHistory(h => [text, ...h.filter(p => p !== text)]);
+        void code.post<string[]>('/prompt-history', { text }).then(setHistory).catch(() => {});
+      }
+      historyAt.current = -1;
+      typed.current = '';
       setDraft('');
       setAttachments([]);
       stick.current = true;
@@ -695,7 +732,10 @@ export function Code() {
                 placeholder={!project ? 'Pilih folder project dulu…' : running ? 'Minta agent mengerjakan sesuatu… (Enter kirim, Shift+Enter baris baru)' : 'OpenCode belum running…'}
                 value={draft}
                 disabled={!project || !running}
-                onChange={e => setDraft(e.target.value)}
+                onChange={e => {
+                  historyAt.current = -1;
+                  setDraft(e.target.value);
+                }}
                 onPaste={e => {
                   // Pasted files (a screenshot, files copied in Explorer) become attachments; pasted text stays text.
                   if (!e.clipboardData.files.length) return;
@@ -706,7 +746,9 @@ export function Code() {
                   if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     void send();
+                    return;
                   }
+                  recall(e);
                 }}
               />
               <div className="input-group group-open">

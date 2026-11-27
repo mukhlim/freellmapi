@@ -106,6 +106,8 @@ internal sealed class CodeSettings
     public string PermissionMode { get; set; } = "auto";
     /// <summary>Last model chosen per session id, so a session reopens on its model.</summary>
     public Dictionary<string, string> SessionModels { get; set; } = [];
+    /// <summary>Prompts the user sent from the composer, most recent first (recalled with arrow up/down).</summary>
+    public List<string> PromptHistory { get; set; } = [];
 
     public ProviderConfig? Provider(string id) => Providers.FirstOrDefault(p => p.Id == id);
 
