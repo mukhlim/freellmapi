@@ -571,7 +571,7 @@ export function Code() {
                     Hapus
                   </button>
                 ) : (
-                  <button type="button" className="invisible grid size-6 shrink-0 place-items-center rounded text-fg-3 group-focus-within:visible group-hover:visible hover:text-[#ff9a94]" title="Hapus session"
+                  <button type="button" className="hidden size-6 shrink-0 place-items-center rounded text-fg-3 group-focus-within:grid group-hover:grid hover:text-[#ff9a94]" title="Hapus session"
                     onClick={e => { e.stopPropagation(); setConfirmDelete(s.id); }}>
                     <Trash2 size={13} />
                   </button>
