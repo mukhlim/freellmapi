@@ -46,6 +46,9 @@ export type LauncherState = {
   serviceInstalled: boolean;
   serviceAvailable: boolean;
   serviceOutdated: string | null;
+  // The Code pane's OpenCode agent, and why it failed.
+  agent: 'stopped' | 'starting' | 'running' | 'failed';
+  agentError: string | null;
 };
 
 // needsBuild: the page offers "Install & build"; restartSuggested / serviceApply: after saving settings.

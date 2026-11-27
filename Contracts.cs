@@ -35,7 +35,10 @@ internal sealed record StateDto(
     int? CrashCode,
     bool ServiceInstalled,
     bool ServiceAvailable,
-    string? ServiceOutdated);
+    string? ServiceOutdated,
+    // The Code pane's OpenCode agent (Code/OpencodeHost.cs): stopped, starting, running or failed, and why it failed.
+    string Agent,
+    string? AgentError);
 
 /// <summary>
 /// Outcome of an action. <c>NeedsBuild</c> asks the UI to offer "Install &amp; build";

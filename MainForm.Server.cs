@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using FreeLLMAPI.Launcher.Code;
 
 namespace FreeLLMAPI.Launcher;
 
@@ -662,7 +663,10 @@ internal sealed partial class MainForm
             CrashCode: _crashCode,
             ServiceInstalled: ServiceMode,
             ServiceAvailable: _bundledServiceHash != null,
-            ServiceOutdated: ServiceOutdated());
+            ServiceOutdated: ServiceOutdated(),
+            // Read without creating the service: OpenCode starts only when the Code pane is first shown.
+            Agent: (_codeService?.Agent.State ?? AgentState.Stopped).ToString().ToLowerInvariant(),
+            AgentError: _codeService?.Agent.Error);
     }
 
     /// <summary>Sends the state to the panels when anything in it changed.</summary>

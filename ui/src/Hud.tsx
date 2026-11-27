@@ -5,10 +5,16 @@ import { useLauncher, type LauncherState } from './api';
 // window stalls or is hidden the motion stops and carries on from the same place, instead of jumping ahead the way a
 // CSS animation does; kept in sessionStorage so a reload of the tab does not send it back to zero either.
 const CLOCK_KEY = 'hud-clock';
+const SPIN_KEY = 'hud-spin';
 let hudClock: number | null = null; // read from sessionStorage on first use (tests import this file without a DOM)
+// How far the status arcs have turned (degrees, 0..360). They turn left only while every part is green and stop where
+// they are when one is not.
+let hudSpin = 0;
+const SPIN_RATE = 5; // degrees per second: once round in 72 s
 const saveClock = () => {
   try {
     if (hudClock !== null) sessionStorage.setItem(CLOCK_KEY, String(hudClock));
+    sessionStorage.setItem(SPIN_KEY, String(hudSpin));
   } catch {
     /* no storage: start from zero next time */
   }
@@ -83,17 +89,24 @@ function drawAtom(atom: Atom, parts: Status[], t: number) {
   atom.nucleus.replaceChildren(...placed.map(p => p.s));
 }
 
-/** Moves the ring from one clock: the accent arcs, the dashed ring (degrees per second) and the atom, whose electrons follow `parts`. */
+/**
+ * Moves the ring from one clock: the accent arcs, the dashed ring (degrees per second), the atom, whose electrons follow
+ * `parts`, and the status arcs, which turn left while every part is on. Their labels' paths flip as they pass the sides,
+ * so the text stays upright.
+ */
 function useHudMotion(parts: Status[]) {
   const slow = useRef<SVGGElement>(null);
   const back = useRef<SVGCircleElement>(null);
   const atomHost = useRef<SVGGElement>(null);
+  const spin = useRef<SVGGElement>(null);
+  const labels = useRef<(SVGPathElement | null)[]>([]);
   const status = useRef(parts);
   status.current = parts;
   useEffect(() => {
     if (hudClock === null) {
       try {
         hudClock = Number(sessionStorage.getItem(CLOCK_KEY)) || 0;
+        hudSpin = Number(sessionStorage.getItem(SPIN_KEY)) || 0;
       } catch {
         hudClock = 0;
       }
@@ -106,13 +119,20 @@ function useHudMotion(parts: Status[]) {
     let frame = requestAnimationFrame(function tick(now) {
       frame = requestAnimationFrame(tick);
       let t = hudClock ?? 0;
-      if (last !== null && !reduceMotion.matches) t += Math.min(Math.max((now - last) / 1000, 0), 0.1);
+      const dt = last !== null && !reduceMotion.matches ? Math.min(Math.max((now - last) / 1000, 0), 0.1) : 0;
+      t += dt;
       hudClock = t;
       last = now;
       const turn = (el: SVGElement | null, degPerSec: number) =>
         el?.setAttribute('transform', `rotate(${((t * degPerSec) % 360).toFixed(3)} ${C} ${C})`);
       turn(slow.current, 6); // once a minute
       turn(back.current, -9); // the other way, once in 40 s
+      if (status.current.every(part => part === 'on')) hudSpin = (((hudSpin - dt * SPIN_RATE) % 360) + 360) % 360;
+      spin.current?.setAttribute('transform', `rotate(${hudSpin.toFixed(3)} ${C} ${C})`);
+      labels.current.forEach((path, i) => {
+        const d = labelArc(i, hudSpin);
+        if (path && path.getAttribute('d') !== d) path.setAttribute('d', d);
+      });
       const host = atomHost.current;
       if (host) drawAtom((atom ??= buildAtom(host)), status.current, t);
     });
@@ -123,10 +143,10 @@ function useHudMotion(parts: Status[]) {
       saveClock();
     };
   }, []);
-  return { slow, back, atomHost };
+  return { slow, back, atomHost, spin, labels };
 }
 
-// A Jarvis-style status ring for the Server tab: four arcs (server, API, network, LAN), each in
+// A Jarvis-style status ring for the Server tab: four arcs (server, API, network, OpenCode), each in
 // the colour of its status, a glowing dot per arc on the inner ring, and an atom whose electrons run while their part is up.
 // Everything comes from the launcher's state (health check every 2 s).
 
@@ -156,7 +176,9 @@ function segments(state: LauncherState | null): Segment[] {
   const server: Status = up ? 'on' : s === 'starting' || s === 'busy' ? 'wait' : s === 'crashed' ? 'bad' : 'off';
   const api: Status = !up ? 'off' : state?.apiMs != null ? 'on' : 'bad';
   const net: Status = state?.internet === true ? 'on' : state?.internet === false ? 'bad' : 'wait';
-  const lan: Status = !state?.allowLan ? 'disabled' : !up ? 'off' : state.lanUrl ? 'on' : 'bad';
+  const agent = state?.agent;
+  // Not started yet is not a fault: OpenCode starts when the Code pane is first opened.
+  const code: Status = agent === 'running' ? 'on' : agent === 'starting' ? 'wait' : agent === 'failed' ? 'bad' : 'disabled';
   return [
     { label: 'SERVER', status: server, tip: `Server: ${state?.title ?? '…'}` },
     {
@@ -170,9 +192,16 @@ function segments(state: LauncherState | null): Segment[] {
       tip: net === 'on' ? 'Internet tersambung (provider bisa dihubungi).' : net === 'bad' ? 'Tidak ada internet: provider tidak bisa dihubungi.' : 'Status internet tidak diketahui.',
     },
     {
-      label: 'LAN',
-      status: lan,
-      tip: lan === 'disabled' ? 'LAN access off: hanya dari PC ini.' : lan === 'on' ? `LAN: ${state?.lanUrl}` : 'LAN access on, tapi tidak ada alamat LAN.',
+      label: 'OPENCODE',
+      status: code,
+      tip:
+        code === 'on'
+          ? 'OpenCode (coding agent) running.'
+          : code === 'wait'
+            ? 'OpenCode sedang start…'
+            : code === 'bad'
+              ? `OpenCode gagal: ${state?.agentError ?? 'lihat log.'}`
+              : 'OpenCode belum jalan: start saat pane Code dibuka.',
     },
   ];
 }
@@ -190,14 +219,21 @@ function band(r1: number, r2: number, a: number, b: number) {
   return `M${x1} ${y1} A${r2} ${r2} 0 ${large} 1 ${x2} ${y2} L${x3} ${y3} A${r1} ${r1} 0 ${large} 0 ${x4} ${y4} Z`;
 }
 
-/** An arc for text to follow; on the lower half it runs the other way, so the text stays upright. */
-function textArc(r: number, a: number, b: number) {
-  const mid = (a + b) / 2;
+/**
+ * An arc for text to follow; on the lower half it runs the other way, so the text stays upright. `turn`: how far the
+ * group it is drawn in is rotated, which decides where it really is.
+ */
+function textArc(r: number, a: number, b: number, turn = 0) {
+  const mid = ((((a + b) / 2 + turn) % 360) + 360) % 360;
   const flip = mid > 90 && mid < 270;
   const [sx, sy] = at(r, flip ? b : a);
   const [ex, ey] = at(r, flip ? a : b);
   return `M${sx} ${sy} A${r} ${r} 0 0 ${flip ? 0 : 1} ${ex} ${ey}`;
 }
+
+/** Status arc i spans these degrees (before the ring's turn). */
+const span = (i: number) => [-45 + i * 90 + 6, -45 + i * 90 + 84] as const;
+const labelArc = (i: number, turn: number) => textArc(88, ...span(i), turn);
 
 function arc(r: number, a: number, b: number) {
   const [sx, sy] = at(r, a);
@@ -263,42 +299,51 @@ export function Hud() {
           <path d={arc(104, 222, 250)} />
         </g>
 
-        {/* The four status arcs with their labels. */}
-        {list.map((item, i) => {
-          const a = -45 + i * 90 + 6;
-          const b = a + 78;
-          return (
-            // data-launcher-title: the launcher's own tooltip (PageChrome), never the browser's.
-            <g key={item.label} data-launcher-title={item.tip} className="cursor-default">
-              <path d={band(80, 96, a, b)} fill={fill[item.status]} stroke={stroke[item.status]} strokeWidth="1.3" strokeLinejoin="round" />
-              <path id={`hud-label-${i}`} d={textArc(88, a, b)} fill="none" />
-              <text
-                fill={item.status === 'disabled' ? 'var(--color-fg-3)' : stroke[item.status]}
-                fontSize="8.5"
-                fontFamily="'Cascadia Mono', Consolas, monospace"
-                letterSpacing="2"
-                dominantBaseline="central"
-              >
-                <textPath href={`#hud-label-${i}`} startOffset="50%" textAnchor="middle">
-                  {item.label}
-                </textPath>
-              </text>
-            </g>
-          );
-        })}
-
-        {/* Dashed inner ring, turning the other way, with a glowing dot per status. */}
+        {/* Dashed inner ring, turning the other way. */}
         <circle ref={motion.back} cx={C} cy={C} r={64} fill="none" stroke="#c08a4a" strokeOpacity="0.7" strokeWidth="1" strokeDasharray="3 4" />
-        {list.map((item, i) => {
-          const [x, y] = at(64, -45 + i * 90 + 45);
-          const color = stroke[item.status];
-          return (
-            <g key={item.label}>
-              <circle cx={x} cy={y} r={6} fill={color} opacity={item.status === 'disabled' ? 0 : 0.55} filter="url(#hud-blur)" />
-              <circle cx={x} cy={y} r={3.6} fill={color} stroke="#0b0f14" strokeWidth="1" opacity={item.status === 'disabled' ? 0.4 : 1} />
-            </g>
-          );
-        })}
+
+        {/* The four status arcs with their labels and a glowing dot each on the dashed ring; they turn left while all are on. */}
+        <g ref={motion.spin} transform={`rotate(${hudSpin.toFixed(3)} ${C} ${C})`}>
+          {list.map((item, i) => {
+            const [a, b] = span(i);
+            return (
+              // data-launcher-title: the launcher's own tooltip (PageChrome), never the browser's.
+              <g key={item.label} data-launcher-title={item.tip} className="cursor-default">
+                <path d={band(80, 96, a, b)} fill={fill[item.status]} stroke={stroke[item.status]} strokeWidth="1.3" strokeLinejoin="round" />
+                <path
+                  ref={el => {
+                    motion.labels.current[i] = el;
+                  }}
+                  id={`hud-label-${i}`}
+                  d={labelArc(i, hudSpin)}
+                  fill="none"
+                />
+                <text
+                  fill={item.status === 'disabled' ? 'var(--color-fg-3)' : stroke[item.status]}
+                  fontSize="8.5"
+                  fontFamily="'Cascadia Mono', Consolas, monospace"
+                  letterSpacing="2"
+                  dominantBaseline="central"
+                >
+                  <textPath href={`#hud-label-${i}`} startOffset="50%" textAnchor="middle">
+                    {item.label}
+                  </textPath>
+                </text>
+              </g>
+            );
+          })}
+
+          {list.map((item, i) => {
+            const [x, y] = at(64, -45 + i * 90 + 45);
+            const color = stroke[item.status];
+            return (
+              <g key={item.label}>
+                <circle cx={x} cy={y} r={6} fill={color} opacity={item.status === 'disabled' ? 0 : 0.55} filter="url(#hud-blur)" />
+                <circle cx={x} cy={y} r={3.6} fill={color} stroke="#0b0f14" strokeWidth="1" opacity={item.status === 'disabled' ? 0.4 : 1} />
+              </g>
+            );
+          })}
+        </g>
 
         {/* The atom: drawn every frame by useHudMotion (drawAtom). */}
         <g ref={motion.atomHost} />
