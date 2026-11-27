@@ -3,13 +3,9 @@ import { FileDiff, FolderOpen, FolderPlus, Search, X, RotateCw, MessageSquarePlu
 import { Conversation, Patch, PermissionCard, type Streaming } from './Chat';
 import { SettingsDialog } from './Settings';
 import { ago, baseName, code, oc, onOcEvent, splitModel, tokens, useCode, type Message, type OcEvent, type PermissionRequest, type PickerModel, type Session } from './store';
+import { DEFAULT_PERMISSION_MODE, modeOf, PERMISSION_MODES, permissionRules, type PermissionMode } from './permissions';
 import { Badge, Combo, HealthDot } from './widgets';
 
-// Permissions every session asks for: nothing is written or run before the user says so in a card.
-const ASK = [
-  { action: 'edit', resource: '*', effect: 'ask' },
-  { action: 'shell', resource: '*', effect: 'ask' },
-];
 
 const PICK_FOLDER = '\u0000pick';
 
@@ -169,6 +165,13 @@ export function Code() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sessionId, sessions, sessionModels, status?.defaultModel]);
 
+  // The permission mode shown: the open session's own, else the one a new session starts with.
+  const [permissionMode, setPermissionMode] = useState<PermissionMode>(DEFAULT_PERMISSION_MODE);
+  useEffect(() => {
+    const session = sessions.find(s => s.id === sessionId);
+    setPermissionMode((session && modeOf(session.permissions)) || status?.permissionMode || DEFAULT_PERMISSION_MODE);
+  }, [sessionId, sessions, status?.permissionMode]);
+
   // ── Live events ──
   const refetch = useRef<{ messages: number; sessions: number }>({ messages: 0, sessions: 0 });
   useEffect(
@@ -232,6 +235,22 @@ export function Code() {
     }
   };
 
+  // A new mode is also the one new sessions start with; the open session switches at once.
+  const choosePermission = async (mode: PermissionMode) => {
+    setPermissionMode(mode);
+    void code.put('/settings', { permissionMode: mode }).catch(() => {});
+    if (!sessionId) return;
+    const rules = permissionRules(mode);
+    try {
+      await oc.patch(`/api/session/${sessionId}`, { permissions: rules });
+      setSessions(list => list.map(s => (s.id === sessionId ? { ...s, permissions: rules } : s)));
+      // Bypass never asks, so what is already waiting goes ahead too.
+      if (mode === 'bypass') for (const p of permissions) void reply(p, 'once');
+    } catch (e) {
+      setError('Mode izin tidak bisa diganti: ' + (e as Error).message);
+    }
+  };
+
   const send = async () => {
     const text = draft.trim();
     if (!text || !project || !running || sending) return;
@@ -243,7 +262,7 @@ export function Code() {
         const created = await oc.post<{ data: Session }>('/api/session', {
           location: { directory: project },
           ...(model ? { model: splitModel(model) } : {}),
-          permissions: ASK,
+          permissions: permissionRules(permissionMode),
         });
         id = created.data.id;
         sessionRef.current = id;
@@ -319,7 +338,6 @@ export function Code() {
       })),
     [models],
   );
-  const currentModel = models.find(m => m.key === model);
 
   const session = sessions.find(s => s.id === sessionId);
   const sessionNeedle = sessionQuery.trim().toLowerCase();
@@ -457,7 +475,9 @@ export function Code() {
                 {!sessionId && running && project && (
                   <div className="mt-10 text-center text-fg-3">
                     <div className="text-[18px] font-bold text-fg-2">{baseName(project)}</div>
-                    <div className="mt-1 text-[12.5px]">Tulis instruksi di bawah untuk mulai session baru. Edit file dan command selalu minta izin dulu.</div>
+                    <div className="mt-1 text-[12.5px]">Tulis instruksi di bawah untuk mulai session baru.{' '}
+                      {permissionMode === 'ask' ? 'Edit file dan command selalu minta izin dulu.' : permissionMode === 'auto' ? 'Mode Auto: hanya command yang sangat berbahaya yang minta izin.' : 'Mode Bypass: agent tidak pernah minta izin.'}
+                    </div>
                   </div>
                 )}
                 <Conversation messages={messages} streaming={streaming} />
@@ -517,14 +537,17 @@ export function Code() {
                   rows={12}
                   onChange={value => void chooseModel(value)}
                   placeholder={models.length ? 'Pilih model…' : 'Belum ada model: klik refresh, atau Settings → Providers'}
-                  renderValue={item =>
-                    item ? (
-                      <span className="flex items-center gap-2">
-                        <span className="truncate font-semibold text-fg">{item.label}</span>
-                        <span className="truncate text-[11px] text-fg-3">{currentModel?.providerName}</span>
-                      </span>
-                    ) : undefined
-                  }
+                  renderValue={item => (item ? <span className="truncate font-semibold text-fg">{item.label}</span> : undefined)}
+                />
+                <Combo
+                  className="combo-bare combo-split w-[104px] shrink-0"
+                  value={permissionMode}
+                  items={PERMISSION_MODES.map(m => ({ value: m.value, label: m.label, hint: m.hint }))}
+                  onChange={value => void choosePermission(value as PermissionMode)}
+                  listWidth={300}
+                  align="right"
+                  title={`Izin: ${PERMISSION_MODES.find(m => m.value === permissionMode)?.hint}`}
+                  renderValue={item => <span className="font-semibold text-fg">{item?.label}</span>}
                 />
                 <button
                   type="button"

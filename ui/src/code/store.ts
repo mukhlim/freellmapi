@@ -20,6 +20,7 @@ export type CodeStatus = {
   projects: string[];
   opencodePath: string;
   busySessions: string[];
+  permissionMode: 'ask' | 'auto' | 'bypass';
 };
 
 export type ProviderModel = {
@@ -87,6 +88,7 @@ export type Session = {
   location?: { directory: string };
   tokens?: { input: number; output: number; reasoning: number };
   cost?: number;
+  permissions?: { action: string; resource: string; effect: 'allow' | 'ask' | 'deny' }[];
 };
 
 export type ToolContent = { type: string; text?: string };

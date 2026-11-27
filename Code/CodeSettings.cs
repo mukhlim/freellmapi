@@ -102,6 +102,8 @@ internal sealed class CodeSettings
     public int GatewayPort { get; set; } = 3002;
     /// <summary>Bearer token OpenCode sends to the gateway; local only, generated once.</summary>
     public string GatewayToken { get; set; } = "";
+    /// <summary>Permission mode a new session starts with: ask, auto (asks only for extremely dangerous commands) or bypass.</summary>
+    public string PermissionMode { get; set; } = "auto";
     /// <summary>Last model chosen per session id, so a session reopens on its model.</summary>
     public Dictionary<string, string> SessionModels { get; set; } = [];
 

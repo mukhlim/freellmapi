@@ -21,7 +21,8 @@ internal sealed record CodeStatusDto(
     string[] FallbackModels,
     string[] Projects,
     string OpencodePath,
-    string[] BusySessions);
+    string[] BusySessions,
+    string PermissionMode);
 
 internal sealed record ProviderDto(
     string Id, string Name, string Kind, string BaseUrl, string? KeyHint, bool HasKey, bool NeedsKey, bool Enabled, bool FreeOnly,
@@ -36,7 +37,7 @@ internal sealed record ProviderSaveRequest(string? Id, string? Name, string? Bas
 /// <summary>Switch models on or off: the listed ids, or every model ("on", "off", "invert"), optionally limited to <c>Ids</c>.</summary>
 internal sealed record ModelToggleRequest(string[]? On, string[]? Off, string? All, string[]? Ids);
 
-internal sealed record CodeSettingsRequest(string[]? FallbackModels, string? DefaultModel, string? OpencodePath);
+internal sealed record CodeSettingsRequest(string[]? FallbackModels, string? DefaultModel, string? OpencodePath, string? PermissionMode);
 
 internal sealed record ProjectRequest(string Path);
 
@@ -402,6 +403,7 @@ internal sealed class CodeService : IAsyncDisposable
                 _settings.FallbackModels = fallbacks.Select(f => f.Trim()).Where(f => f.Length > 0).Distinct().Take(5).ToList();
             if (request.DefaultModel is { Length: > 0 } model) _settings.DefaultModel = model;
             if (request.OpencodePath != null) _settings.OpencodePath = request.OpencodePath.Trim().Trim('"');
+            if (request.PermissionMode is "ask" or "auto" or "bypass") _settings.PermissionMode = request.PermissionMode;
             _settings.Save();
         }
         Changed();
@@ -461,7 +463,7 @@ internal sealed class CodeService : IAsyncDisposable
                 usable.Count(p => p.Error == null && p.Models.Count > 0),
                 usable.Sum(p => p.Models.Count(m => m.On)), usable.Sum(p => p.Models.Count(m => !m.On)),
                 _settings.DefaultModel, [.. _settings.FallbackModels], [.. _settings.Projects], _settings.OpencodePath,
-                [.. _busy.Keys]);
+                [.. _busy.Keys], _settings.PermissionMode);
         }
     }
 
