@@ -354,7 +354,7 @@ export function Code() {
 
       <div className="flex min-h-0 flex-1">
         {/* Sessions */}
-        <aside className="flex w-[190px] shrink-0 @4xl:w-[250px] flex-col border-r border-line">
+        <aside className="code-sidebar flex w-[190px] shrink-0 @4xl:w-[250px] flex-col border-r border-line">
           {/* Same height as the session header beside it, so the two lines up. */}
           <div className="flex h-9 shrink-0 items-center border-b border-line px-2">
             <label className="flex h-[26px] w-full min-w-0 items-center gap-1.5 rounded-[6px] border border-edge bg-black px-2 text-fg-3 focus-within:border-edge-hover">

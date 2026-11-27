@@ -31,7 +31,7 @@ function MessageView({ message, streaming }: { message: Message; streaming?: { t
     case 'user':
       return (
         <div className="flex justify-end">
-          <div className="chat-text max-w-[85%] rounded-[12px] rounded-br-[4px] border border-[#2e4e7a] bg-[#172a45] px-3.5 py-2.5 whitespace-pre-wrap">
+          <div className="chat-text bubble-user max-w-[85%] px-3.5 py-2.5 whitespace-pre-wrap">
             {(message as { text: string }).text}
           </div>
         </div>
@@ -80,7 +80,7 @@ function MessageView({ message, streaming }: { message: Message; streaming?: { t
 
 function AssistantBubble({ children, model }: { children: ReactNode; model?: string }) {
   return (
-    <div className="flex max-w-full flex-col gap-2">
+    <div className="chat-answer flex max-w-full flex-col gap-2">
       {model && <div className="font-mono text-[10.5px] text-fg-3">{model}</div>}
       {children}
     </div>

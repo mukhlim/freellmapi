@@ -787,3 +787,45 @@ html[data-view='code'] body {
   background: transparent;
   cursor: default;
 }
+
+/* ── Chat colours and the user's bubble ── */
+/* The user's prompt: a speech bubble whose tail sits at its top right, pointing at the right edge. */
+.bubble-user {
+  position: relative;
+  margin-right: 10px;
+  border: 1px solid #2e4e7a;
+  border-radius: 12px 0 12px 12px;
+  background: #172a45;
+}
+.bubble-user::before,
+.bubble-user::after {
+  content: '';
+  position: absolute;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+.bubble-user::before {
+  /* the tail's edge, in the bubble's border colour */
+  top: -1px;
+  right: -11px;
+  width: 11px;
+  height: 13px;
+  background: #2e4e7a;
+}
+.bubble-user::after {
+  /* its fill, over the bubble's own right border so the two read as one shape */
+  top: 0;
+  right: -9px;
+  width: 10px;
+  height: 11px;
+  background: #172a45;
+}
+/* The agent's answers read in silver; the sidebar's base text is Alice Blue. */
+.chat-answer {
+  color: var(--color-silver);
+}
+.code-sidebar,
+.code-sidebar .side-item,
+.code-sidebar .side-item:hover,
+.code-sidebar .side-item.selected {
+  color: #f0f8ff;
+}
