@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FileDiff, FolderPlus, RotateCw, MessageSquarePlus, Play, RefreshCw, Send, Settings2, Square, Trash2 } from 'lucide-react';
+import { FileDiff, FolderOpen, FolderPlus, RotateCw, MessageSquarePlus, Play, RefreshCw, Send, Settings2, Square, Trash2 } from 'lucide-react';
 import { Conversation, Patch, PermissionCard, type Streaming } from './Chat';
 import { SettingsDialog } from './Settings';
 import { ago, baseName, code, oc, onOcEvent, splitModel, tokens, useCode, type Message, type OcEvent, type PermissionRequest, type PickerModel, type Session } from './store';
@@ -269,7 +269,7 @@ export function Code() {
 
   // ── Pickers ──
   const projectItems = useMemo(
-    () => [...(status?.projects ?? []).map(p => ({ value: p, label: baseName(p), hint: p })), { value: PICK_FOLDER, label: 'Open folder…', hint: 'pilih folder project' }],
+    () => [...(status?.projects ?? []).map(p => ({ value: p, label: baseName(p), hint: p })), { value: PICK_FOLDER, label: 'New Project…', hint: 'pilih folder project' }],
     [status?.projects],
   );
 
@@ -301,6 +301,10 @@ export function Code() {
     <div className="@container relative flex h-full flex-col bg-code text-fg">
       {/* Top bar: styled like the browser header over the dashboard (frameless buttons, then the project as the "address"). */}
       <header className="navbar" style={{ zoom: headerZoom }}>
+        <button type="button" className="nav-icon" title="Pilih folder untuk project baru" onClick={() => void chooseProject(PICK_FOLDER)}>
+          <FolderPlus size={18} strokeWidth={1.7} />
+          <span>New Project</span>
+        </button>
         <button type="button" className="nav-icon" title="Mulai session baru di folder ini" disabled={!project || !running} onClick={() => setSessionId(null)}>
           <MessageSquarePlus size={18} strokeWidth={1.7} />
           <span>Session baru</span>
@@ -321,9 +325,9 @@ export function Code() {
             ) : undefined
           }
         />
-        <button type="button" className="nav-icon" title="Pilih folder project lain" onClick={() => void chooseProject(PICK_FOLDER)}>
-          <FolderPlus size={18} strokeWidth={1.7} />
-          <span>Open folder</span>
+        <button type="button" className="nav-icon" title="Buka folder project di Explorer" disabled={!project} onClick={() => project && void code.post('/open-folder', { path: project })}>
+          <FolderOpen size={18} strokeWidth={1.7} />
+          <span>Open Folder</span>
         </button>
         <button type="button" className="nav-icon" onClick={() => setSettings({ open: true })} title="Providers, model, OpenCode">
           <Settings2 size={18} strokeWidth={1.7} />
