@@ -41,6 +41,7 @@ export function Combo({
   title,
   align = 'left',
   renderValue,
+  footer,
 }: {
   value: string | null;
   items: ComboItem[];
@@ -53,6 +54,8 @@ export function Combo({
   title?: string;
   align?: 'left' | 'right';
   renderValue?: (item: ComboItem | undefined) => ReactNode;
+  /** Shown under the list, e.g. an action button; it gets the function that closes the list. */
+  footer?: (close: () => void) => ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -226,6 +229,7 @@ export function Combo({
               ),
             )}
           </div>
+          {footer && <div className="combo-footer">{footer(close)}</div>}
         </div>
       )}
     </div>

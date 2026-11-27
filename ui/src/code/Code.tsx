@@ -407,7 +407,7 @@ export function Code() {
 
   // ── Pickers ──
   const projectItems = useMemo(
-    () => [...(status?.projects ?? []).map(p => ({ value: p, label: baseName(p), hint: p })), { value: PICK_FOLDER, label: 'New Project…', hint: 'pilih folder project' }],
+    () => (status?.projects ?? []).map(p => ({ value: p, label: baseName(p), hint: p })),
     [status?.projects],
   );
 
@@ -476,6 +476,20 @@ export function Code() {
               </span>
             ) : undefined
           }
+          footer={close => (
+            <button
+              type="button"
+              className="btn btn-sm combo-footer-btn"
+              title="Pilih folder untuk project baru"
+              onClick={() => {
+                close();
+                void chooseProject(PICK_FOLDER);
+              }}
+            >
+              <FolderPlus size={14} />
+              New Project…
+            </button>
+          )}
         />
         <button type="button" className="nav-icon" title="Buka folder project di Explorer" disabled={!project} onClick={() => project && void code.post('/open-folder', { path: project })}>
           <FolderOpen size={18} strokeWidth={1.7} />
