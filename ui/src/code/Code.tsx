@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { FileDiff, FolderOpen, FolderPlus, Search, X, RotateCw, MessageSquarePlus, Play, RefreshCw, Send, Settings2, Square, Trash2 } from 'lucide-react';
 import { Conversation, Patch, PermissionCard, type Streaming } from './Chat';
 import { SettingsDialog } from './Settings';
@@ -40,6 +40,17 @@ export function Code() {
 
   const running = status?.agent === 'running';
   const busy = !!sessionId && !!status?.busySessions.includes(sessionId);
+
+  // The composer starts one line high and grows with its text (wrapped lines included) up to 12 lines, then scrolls.
+  const composer = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = composer.current;
+    if (!el) return;
+    const max = 12 * 20;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, max)}px`;
+    el.style.overflowY = el.scrollHeight > max ? 'auto' : 'hidden';
+  }, [draft]);
 
   // ── Project ──
   useEffect(() => setSessionQuery(''), [project]);
@@ -468,10 +479,11 @@ export function Code() {
 
           {/* Composer */}
           <div className="shrink-0 border-t border-line p-3">
-            <div className="mx-auto flex max-w-[900px] flex-col gap-2 rounded-[10px] border-2 border-edge bg-black p-2 focus-within:border-edge-hover">
+            <div className="composer-box mx-auto flex max-w-[900px] flex-col gap-2 rounded-[16px] border-2 border-edge bg-black p-2 focus-within:border-edge-hover">
               <textarea
-                className="composer min-h-[64px] w-full bg-transparent px-1 text-[13.5px] text-fg outline-none placeholder:text-fg-3"
-                rows={Math.min(12, Math.max(3, draft.split('\n').length))}
+                ref={composer}
+                className="composer w-full bg-transparent px-1 text-[13.5px] leading-[20px] text-fg outline-none placeholder:text-fg-3"
+                rows={1}
                 placeholder={!project ? 'Pilih folder project dulu…' : running ? 'Minta agent mengerjakan sesuatu… (Enter kirim, Shift+Enter baris baru)' : 'OpenCode belum running…'}
                 value={draft}
                 disabled={!project || !running}
@@ -483,9 +495,10 @@ export function Code() {
                   }
                 }}
               />
-              <div className="flex items-center gap-2">
+              <div className="input-group group-open">
+                <span className="input-label">Model</span>
                 <Combo
-                  className="w-[340px]"
+                  className="combo-bare min-w-0 flex-1"
                   value={model}
                   items={modelItems}
                   rows={12}
@@ -501,14 +514,20 @@ export function Code() {
                     ) : undefined
                   }
                 />
-                <span className="flex-1" />
                 {busy && (
-                  <button type="button" className="btn btn-sm btn-stop" onClick={() => void stop()} title="Hentikan agent">
-                    <Square size={13} fill="currentColor" /> Stop
+                  <button type="button" className="input-addon addon-stop" onClick={() => void stop()} title="Hentikan agent" aria-label="Stop">
+                    <Square size={13} fill="currentColor" />
                   </button>
                 )}
-                <button type="button" className="btn btn-sm btn-primary" disabled={!draft.trim() || !project || !running || sending} onClick={() => void send()}>
-                  <Send size={14} /> {busy ? 'Kirim (steer)' : 'Kirim'}
+                <button
+                  type="button"
+                  className="input-addon"
+                  disabled={!draft.trim() || !project || !running || sending}
+                  onClick={() => void send()}
+                  title={busy ? 'Kirim sebagai arahan baru selagi agent bekerja (Enter)' : 'Kirim (Enter)'}
+                  aria-label={busy ? 'Kirim (steer)' : 'Kirim'}
+                >
+                  <Send size={15} strokeWidth={2} />
                 </button>
               </div>
             </div>

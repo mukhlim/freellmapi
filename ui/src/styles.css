@@ -740,3 +740,45 @@ html[data-view='code'] body {
 .combo-pill .input-group {
   height: 29px;
 }
+
+/* ── Composer: the model picker and Send in one box, like the control panel's rows (.input-group: a label, the value,
+   then square addon buttons). The group must not clip (the model list opens out of it), so the ends round themselves. ── */
+.input-group.group-open {
+  overflow: visible;
+}
+.group-open > :first-child {
+  border-radius: 6px 0 0 6px;
+}
+.group-open > :last-child {
+  border-radius: 0 6px 6px 0;
+}
+.combo-bare,
+.combo-bare .combo-field {
+  height: 100%;
+}
+.combo-bare .combo-button,
+.combo-bare .input-group {
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.input-addon.addon-stop {
+  color: #ff9a94;
+}
+.input-addon.addon-stop:hover {
+  background: rgb(217 48 37 / 0.55);
+  color: #fff;
+}
+/* Concentric corners: the composer box is 16px round, its edge 2px and padding 8px, so what sits inside is 6px round
+   and that box's own ends 4px. */
+.composer-box .input-group {
+  border-radius: 6px;
+}
+.composer-box .group-open > :first-child {
+  border-radius: 4px 0 0 4px;
+}
+.composer-box .group-open > :last-child {
+  border-radius: 0 4px 4px 0;
+}
