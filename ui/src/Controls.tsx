@@ -16,21 +16,11 @@ import {
   Unplug,
   Wrench,
 } from 'lucide-react';
-import { post, useLauncher, type OpResult, type ServerState, type UpdateCheck } from './api';
-
-// The server toggle's resting caption: what the server is doing now.
-const STATE_CAPTION: Record<ServerState, string> = {
-  stopped: 'Stopped',
-  starting: 'Starting…',
-  running: 'Running',
-  external: 'External',
-  crashed: 'Crashed',
-  busy: 'Busy…',
-};
+import { post, useLauncher, type OpResult, type UpdateCheck } from './api';
 import { ConnectionSections } from './Connection';
 import { Hud } from './Hud';
 import { SettingsSection } from './SettingsSection';
-import { AccordionScope, Button, Dot, Modal, Section, type Tone } from './ui';
+import { AccordionScope, Button, Dot, Modal, Section, STATE_CAPTION, type Tone } from './ui';
 
 type Dialog =
   | { kind: 'message'; tone: Tone; title: string; text: string }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
 import { AppWindow, Globe, Play, Power, RotateCw, Square, type LucideIcon } from 'lucide-react';
 import { post, useLauncher } from './api';
-import { Dot } from './ui';
+import { Dot, STATE_CAPTION } from './ui';
 
 // Design size in CSS pixels.
 const design = { width: 272, height: 340 };
@@ -115,9 +115,29 @@ export function Tray() {
           Open in browser
         </Item>
         <hr className="mx-2.5 my-1 border-line" />
-        <Item icon={running ? Square : Play} disabled={!state?.canToggle} onClick={() => act('/api/server/toggle')}>
-          {running ? 'Stop server' : 'Start server'}
-        </Item>
+        {/* A toggle, as in the control panel: it reads the server's state, and on hover (or when picked with the arrows)
+            says what a click does. Both captions are stacked in one cell. */}
+        <button
+          type="button"
+          role="menuitem"
+          aria-label={running ? 'Stop server' : 'Start server'}
+          disabled={!state?.canToggle}
+          className={`tray-toggle ${running ? 'is-on' : 'is-off'} group flex h-8 cursor-pointer items-center gap-2.5 rounded-[6px] px-2.5 text-left text-[13px] outline-none enabled:hover:bg-accent/25 in-data-keys:focus:bg-accent/25 disabled:cursor-default disabled:text-disabled`}
+          onClick={() => act('/api/server/toggle')}
+        >
+          <span className="grid size-4 place-items-center">
+            <span className="tt-state col-start-1 row-start-1 grid place-items-center">
+              <Dot state={state?.state} />
+            </span>
+            <span className="tt-action col-start-1 row-start-1">
+              {running ? <Square size={16} strokeWidth={1.9} /> : <Play size={16} strokeWidth={1.9} />}
+            </span>
+          </span>
+          <span className="grid flex-1">
+            <span className="tt-state col-start-1 row-start-1">{STATE_CAPTION[state?.state ?? 'stopped']}</span>
+            <span className="tt-action col-start-1 row-start-1">{running ? 'Stop server' : 'Start server'}</span>
+          </span>
+        </button>
         <Item icon={RotateCw} disabled={!state?.canRestart} onClick={() => act('/api/server/restart')}>
           Restart server
         </Item>

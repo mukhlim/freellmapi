@@ -23,6 +23,16 @@ export function Button({
   );
 }
 
+// The server toggle's resting caption: what the server is doing now (the control panel and the tray menu).
+export const STATE_CAPTION: Record<ServerState, string> = {
+  stopped: 'Stopped',
+  starting: 'Starting…',
+  running: 'Running',
+  external: 'External',
+  crashed: 'Crashed',
+  busy: 'Busy…',
+};
+
 // The shell's status colours (MainForm.StateColors).
 export const stateColor: Record<ServerState, string> = {
   stopped: 'bg-idle',

@@ -993,3 +993,27 @@ html[data-view='code'] body {
   color: #8fdc96;
   background-color: rgb(67 160 71 / 0.14);
 }
+
+/* The tray menu's server toggle: the state at rest, the action on hover or arrow-key focus, tinted toward that action. */
+.tray-toggle .tt-action {
+  visibility: hidden;
+}
+.tray-toggle:enabled:hover .tt-state,
+[data-keys] .tray-toggle:focus .tt-state {
+  visibility: hidden;
+}
+.tray-toggle:enabled:hover .tt-action,
+[data-keys] .tray-toggle:focus .tt-action {
+  visibility: visible;
+}
+.tray-toggle.is-on:enabled {
+  color: #8fdc96;
+}
+.tray-toggle.is-on:enabled:hover,
+[data-keys] .tray-toggle.is-on:focus {
+  color: #ff9a94;
+}
+.tray-toggle.is-off:enabled:hover,
+[data-keys] .tray-toggle.is-off:focus {
+  color: #8fdc96;
+}
