@@ -1,0 +1,10 @@
+# Build output
+bin/
+obj/
+# Published single-file exe (dotnet publish -o dist)
+dist/
+# IDE
+.vs/
+*.user
+# Throwaway scripts and test projects
+temp/

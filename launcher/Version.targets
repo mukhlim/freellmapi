@@ -1,0 +1,25 @@
+<Project>
+  <!--
+    Version yy.MM.dd.N: the build date plus N, the number of publishes that day on this machine
+    (obj\version-serial.txt). A plain build reuses the day's last N, or 0 before the first
+    publish. AssemblyVersion drops the leading zeros (26.9.30.1); the informational version,
+    which the launcher shows (MainForm.AppVersion), keeps them. The service host keeps a fixed
+    version (Service/FreeLLMAPI.Service.csproj).
+  -->
+  <PropertyGroup>
+    <VersionSerialFile>$(MSBuildThisFileDirectory)obj\version-serial.txt</VersionSerialFile>
+  </PropertyGroup>
+
+  <Target Name="StampVersion" BeforeTargets="GetAssemblyVersion" Condition="'$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_VersionDate>$([System.DateTime]::Now.ToString('yy.MM.dd'))</_VersionDate>
+      <_VersionState Condition="Exists('$(VersionSerialFile)')">$([System.IO.File]::ReadAllText('$(VersionSerialFile)').Trim())</_VersionState>
+      <_VersionSerial>0</_VersionSerial>
+      <_VersionSerial Condition="$(_VersionState.StartsWith('$(_VersionDate) '))">$(_VersionState.Substring(9))</_VersionSerial>
+      <!-- dotnet publish sets _IsPublishing. -->
+      <_VersionSerial Condition="'$(_IsPublishing)' == 'true'">$([MSBuild]::Add($(_VersionSerial), 1))</_VersionSerial>
+      <Version>$(_VersionDate).$(_VersionSerial)</Version>
+    </PropertyGroup>
+    <WriteLinesToFile Condition="'$(_IsPublishing)' == 'true'" File="$(VersionSerialFile)" Lines="$(_VersionDate) $(_VersionSerial)" Overwrite="true" />
+  </Target>
+</Project>
