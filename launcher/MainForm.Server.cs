@@ -58,7 +58,7 @@ internal sealed partial class MainForm
         if (!ServiceMode && (_nodePath == null || _nodeVersion == null))
             return OpResult.Fail("Node.js not found. Install Node.js 22 LTS dari nodejs.org, atau set path node.exe di Settings.");
         if (!ServiceMode && !Locator.IsSupportedNode(_nodeVersion!))
-            return OpResult.Fail($"Node v{_nodeVersion} not supported oleh FreeLLMAPI. Butuh version >=20.18 dan <25 (recommended 22 LTS).");
+            return OpResult.Fail($"Node v{_nodeVersion} not supported oleh FreeLLMAPI. Butuh version >=20.18 dan <27 (recommended 22 LTS).");
         if (await ServerController.PingAsync(CurrentPort))
         {
             await RefreshStateAsync();
@@ -562,7 +562,7 @@ internal sealed partial class MainForm
             Log("Node.js not found.");
         else
             Log($"Node.js v{_nodeVersion} ({_nodePath})"
-                + (Locator.IsSupportedNode(_nodeVersion) ? "" : " — NOT SUPPORTED, butuh >=20.18 dan <25"));
+                + (Locator.IsSupportedNode(_nodeVersion) ? "" : " — NOT SUPPORTED, butuh >=20.18 dan <27"));
     }
 
     /// <summary>Reads which FreeLLMAPI release the checkout is at; after start, a pull or a settings change.</summary>

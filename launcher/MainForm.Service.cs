@@ -129,7 +129,7 @@ internal sealed partial class MainForm
         if (_nodePath == null || _nodeVersion == null)
             return OpResult.Fail("Node.js not found. Set path node.exe di Settings.");
         if (!Locator.IsSupportedNode(_nodeVersion))
-            return OpResult.Fail($"Node v{_nodeVersion} not supported oleh FreeLLMAPI. Butuh version >=20.18 dan <25 (recommended 22 LTS).");
+            return OpResult.Fail($"Node v{_nodeVersion} not supported oleh FreeLLMAPI. Butuh version >=20.18 dan <27 (recommended 22 LTS).");
         if (!Locator.HasDependencies(repo) || !Locator.IsBuilt(repo))
             return OpResult.Fail("FreeLLMAPI belum di-install atau di-build. Klik Build dulu.");
         if (EnvFile.CreateForFreshInstall(repo, _settings.Port))

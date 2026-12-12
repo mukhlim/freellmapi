@@ -16,8 +16,11 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $launcherRoot = $PSScriptRoot
+$repoRoot = Split-Path $launcherRoot -Parent
 $projectFile = Join-Path $launcherRoot 'FreeLLMAPI.Launcher.csproj'
-$distDirectory = Join-Path $launcherRoot 'dist'
+# Publish to the repo's dist/, the folder the running app is launched from, so the
+# app can be closed, replaced in place, and started again from the same path.
+$distDirectory = Join-Path $repoRoot 'dist'
 $launcherExe = Join-Path $distDirectory 'FreeLLMAPI.Launcher.exe'
 
 # Match the full executable path before stopping anything; the service is a separate process.
@@ -61,6 +64,23 @@ if ($runningLaunchers.Count -gt 0) {
     }
 }
 
+# The bundle writer fails while anything still holds the exe (the launcher's own exit
+# can lag behind its process teardown). Wait for the file lock to clear before publishing.
+$unlockDeadline = (Get-Date).AddSeconds(15)
+while (Test-Path $launcherExe) {
+    try {
+        $probe = [System.IO.File]::Open($launcherExe, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, [System.IO.FileShare]::None)
+        $probe.Dispose()
+        break
+    }
+    catch [System.IO.IOException] {
+        if ((Get-Date) -gt $unlockDeadline) {
+            throw "$launcherExe masih terkunci proses lain. Tutup aplikasi yang memakainya lalu ulangi."
+        }
+        Start-Sleep -Milliseconds 500
+    }
+}
+
 Push-Location $launcherRoot
 try {
     Write-Host "Publish ke $distDirectory..."
@@ -70,7 +90,7 @@ try {
     }
 
     if (-not $NoRun) {
-        $started = Start-Process -FilePath $launcherExe -WorkingDirectory $launcherRoot -WindowStyle Normal -PassThru
+        $started = Start-Process -FilePath $launcherExe -WorkingDirectory $distDirectory -WindowStyle Normal -PassThru
         Write-Host "Launcher dijalankan, PID $($started.Id)."
     }
 }

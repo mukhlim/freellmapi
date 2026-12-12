@@ -89,7 +89,7 @@ export function SettingsSection({
     : !node.found
       ? <span className="text-bad">Node.js not found.</span>
       : !node.supported
-        ? <span className="text-bad">v{node.version} not supported: butuh &gt;=20.18 dan &lt;25.</span>
+        ? <span className="text-bad">v{node.version} not supported: butuh &gt;=20.18 dan &lt;27.</span>
         : undefined;
 
   const summary = saved && (

@@ -141,7 +141,7 @@ internal static class Locator
 
     /// <summary>FreeLLMAPI's engines field: node &gt;=20.18.0 &lt;25.0.0.</summary>
     public static bool IsSupportedNode(string version) =>
-        Version.TryParse(version, out var v) && v >= new Version(20, 18, 0) && v < new Version(25, 0, 0);
+        Version.TryParse(version, out var v) && v >= new Version(20, 18, 0) && v < new Version(27, 0, 0);
 }
 
 /// <summary>Reads FreeLLMAPI's own SQLite database (read-only).</summary>
