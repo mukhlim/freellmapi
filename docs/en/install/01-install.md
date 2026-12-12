@@ -86,7 +86,7 @@ docker compose up -d
 
 ## Local development
 
-**Prerequisites:** Node.js 20.18 or later, below 25 (`>=20.18.0 <25.0.0` in `package.json` `engines`), npm 10+.
+**Prerequisites:** Node.js 20.18 or later, below 27 (`>=20.18.0 <27.0.0` in `package.json` `engines`), npm 10+.
 
 *On macOS / Linux (Bash):*
 ```bash
