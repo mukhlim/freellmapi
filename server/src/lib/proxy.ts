@@ -219,14 +219,17 @@ export function detectSystemProxy(): { url: string; source: string } {
       return parseScutilProxy(out);
     }
     if (process.platform === 'win32') {
-      const enable = execFileSync(
-        'reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings', '/v', 'ProxyEnable'],
-        { encoding: 'utf8', timeout: 2000 },
+      // stderr is dropped: when the proxy is off (or ProxyServer is unset) `reg`
+      // prints "ERROR: The system was unable to find the specified registry key
+      // or value." That is an expected outcome of this best-effort probe, not a
+      // failure worth showing in the startup log.
+      const query = (name: string) => execFileSync(
+        'reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings', '/v', name],
+        { encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] },
       );
-      const server = execFileSync(
-        'reg', ['query', 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings', '/v', 'ProxyServer'],
-        { encoding: 'utf8', timeout: 2000 },
-      );
+      const enable = query('ProxyEnable');
+      // A missing ProxyServer throws (caught below) and means no proxy anyway.
+      const server = query('ProxyServer');
       return parseRegProxy(enable, server);
     }
     if (process.platform === 'linux') {

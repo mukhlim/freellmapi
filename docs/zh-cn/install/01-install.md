@@ -86,7 +86,7 @@ docker compose up -d
 
 ## 本地开发
 
-**前置条件：** Node.js 20.18 或更高、低于 25（`package.json` `engines` 中的 `>=20.18.0 <25.0.0`），npm 10+。
+**前置条件：** Node.js 20.18 或更高、低于 27（`package.json` `engines` 中的 `>=20.18.0 <27.0.0`），npm 10+。
 
 *在 macOS / Linux 上（Bash）：*
 ```bash
