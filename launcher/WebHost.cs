@@ -65,6 +65,7 @@ internal sealed class WebHost : IAsyncDisposable
 
     public string Token { get; }
     public string Host { get; private set; } = "";
+    public int Port => Host.Length > 0 ? int.Parse(Host.AsSpan(Host.LastIndexOf(':') + 1)) : 0;
     public string Origin => "http://" + Host;
 
     // Cookies ignore ports and every WebView2 here shares one profile, so the cookie is named

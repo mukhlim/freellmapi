@@ -339,6 +339,9 @@ internal sealed partial class MainForm : KryptonForm
         await InitSelectedControlsAsync();
         await InitSelectedLogAsync();
         await RestoreCodeAsync();
+        // If the server was already ready before the dashboard pane existed,
+        // make sure it actually loads the dashboard now.
+        UpdateDashboard();
     }
 
     private async Task InitPanelAsync(WebView2 view, string route)
