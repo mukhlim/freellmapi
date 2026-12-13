@@ -27,6 +27,12 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);ui/**;dist/**;Service/**</DefaultItemExcludes>
   </PropertyGroup>
 
+  <!-- ui/dist/* is excluded above (it's a build output), but the React panel assets
+       must be published next to the exe so WebHost can serve them as static files. -->
+  <ItemGroup>
+    <Content Include="ui/dist/**" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <!-- The embedded web host that serves the React panels (WebHost.cs). -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
