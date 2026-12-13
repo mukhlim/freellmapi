@@ -33,7 +33,7 @@ internal sealed class WebHost : IAsyncDisposable
 
     private readonly WebApplication _app;
     private readonly byte[] _token;
-    private readonly IReadOnlyDictionary<string, byte[]> _assets = EmbeddedAssets();
+    private readonly string _assetRoot;
     private readonly MainForm _form;
     private readonly EventHub _events;
     private readonly UiState _ui;
@@ -45,6 +45,10 @@ internal sealed class WebHost : IAsyncDisposable
         _ui = ui;
         Token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         _token = Encoding.ASCII.GetBytes(Token);
+
+        // React panels are served as static files next to the launcher exe (<exe>/ui/dist/),
+        // not embedded into the single-file assembly.
+        _assetRoot = Path.Combine(AppContext.BaseDirectory, "ui", "dist");
 
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
@@ -303,27 +307,18 @@ internal sealed class WebHost : IAsyncDisposable
     {
         path = string.IsNullOrEmpty(path) ? "index.html" : path;
         if (path.StartsWith("api/", StringComparison.Ordinal)) return Results.NotFound();
-        if (_assets.TryGetValue(path, out var file))
-            return Results.Bytes(file, ContentTypes.TryGetContentType(path, out var type) ? type : "application/octet-stream");
-        // Panel routes (/controls/<tab>, /log/<page>, /tray) have no extension; a missing file is a real 404.
-        return !Path.HasExtension(path) && _assets.TryGetValue("index.html", out var index)
-            ? Results.Bytes(index, "text/html")
-            : Results.NotFound();
-    }
-
-    /// <summary>The React build, embedded by WebUi.targets as "web/..." resources.</summary>
-    private static IReadOnlyDictionary<string, byte[]> EmbeddedAssets()
-    {
-        var assembly = typeof(WebHost).Assembly;
-        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        foreach (string name in assembly.GetManifestResourceNames().Where(n => n.StartsWith("web/", StringComparison.Ordinal)))
+        var filePath = Path.Combine(_assetRoot, path);
+        if (!File.Exists(filePath))
         {
-            using var stream = assembly.GetManifestResourceStream(name)!;
-            using var copy = new MemoryStream();
-            stream.CopyTo(copy);
-            files[name["web/".Length..].Replace('\\', '/')] = copy.ToArray();
+            // Panel routes (/controls/<tab>, /log/<page>, /tray) have no extension;
+            // fall back to index.html so client-side routing works.
+            if (!Path.HasExtension(path) && File.Exists(Path.Combine(_assetRoot, "index.html")))
+                filePath = Path.Combine(_assetRoot, "index.html");
+            else
+                return Results.NotFound();
         }
-        return files;
+        var bytes = File.ReadAllBytes(filePath);
+        return Results.Bytes(bytes, ContentTypes.TryGetContentType(path, out var type) ? type : "application/octet-stream");
     }
 
     public async ValueTask DisposeAsync()
