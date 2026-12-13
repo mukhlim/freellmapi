@@ -679,7 +679,8 @@ internal sealed partial class MainForm : KryptonForm
         Uri.TryCreate(uri, UriKind.Absolute, out var parsed)
         && parsed.Scheme is "http" or "https"
         && parsed.Port == CurrentPort
-        && parsed.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
+        && (parsed.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+            || parsed.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Answers <see cref="DashboardLoginGuard"/>'s request for the account email. Only the

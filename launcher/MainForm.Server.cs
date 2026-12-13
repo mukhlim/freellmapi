@@ -36,7 +36,8 @@ internal sealed partial class MainForm
     private string CurrentHost => ServiceMode ? _serviceConfig?.Host ?? _settings.Host : _settings.Host;
     private bool CurrentAllowLan => CurrentHost == "0.0.0.0";
     // The dashboard is served by the launcher's own WebHost (random port), not the server (CurrentPort).
-    private string DashboardUrl => $"http://localhost:{_host.Port}/";
+    // Use 127.0.0.1 so it matches the cookie domain set by WebHost.Harden.
+    private string DashboardUrl => $"http://127.0.0.1:{_host.Port}/";
 
     private void Log(string message) => _events.Log("[launcher] " + message);
 
