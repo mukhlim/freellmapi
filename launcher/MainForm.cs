@@ -591,6 +591,7 @@ internal sealed partial class MainForm : KryptonForm
             await PageChrome.ApplyAsync(_dashboard.CoreWebView2);
             TrackZoom(_dashboard, "dashboard");
             var core = _dashboard.CoreWebView2;
+            _host.Harden(core);
             core.Settings.IsStatusBarEnabled = false;
             // The dashboard login: offer to save it (WebView2's own prompt, stored encrypted in this
             // profile) and fill it next time. The panels keep both off (WebHost.Harden).
