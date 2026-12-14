@@ -47,8 +47,10 @@ internal sealed class WebHost : IAsyncDisposable
         _token = Encoding.ASCII.GetBytes(Token);
 
         // React panels are served as static files next to the launcher exe (<exe>/ui/dist/),
-        // not embedded into the single-file assembly.
-        _assetRoot = Path.Combine(AppContext.BaseDirectory, "ui", "dist");
+        // not embedded into the single-file assembly. AppContext.BaseDirectory is the
+        // single-file extraction folder, so use the real exe's directory instead.
+        var exeDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
+        _assetRoot = Path.Combine(exeDir, "ui", "dist");
 
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { ContentRootPath = AppContext.BaseDirectory });
         builder.Logging.ClearProviders();
@@ -318,7 +320,9 @@ internal sealed class WebHost : IAsyncDisposable
                 return Results.NotFound();
         }
         var bytes = File.ReadAllBytes(filePath);
-        return Results.Bytes(bytes, ContentTypes.TryGetContentType(path, out var type) ? type : "application/octet-stream");
+        // Content type from the file actually served: a panel route falls back to index.html,
+        // which must be text/html, not octet-stream.
+        return Results.Bytes(bytes, ContentTypes.TryGetContentType(filePath, out var type) ? type : "application/octet-stream");
     }
 
     public async ValueTask DisposeAsync()
