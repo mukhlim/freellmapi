@@ -244,7 +244,12 @@ internal sealed partial class MainForm
             const mine = document.getElementById(ID);
             // Only Sign in (current-password); first-run setup asks for a new password.
             if (!hint || !input || input.getAttribute('autocomplete') !== 'current-password') { mine?.remove(); return; }
-            if (mine && mine.previousElementSibling === input) { mine.textContent = '\u{1F4A1} Hint: ' + hint; return; }
+            if (mine && mine.previousElementSibling === input) {
+              const text = '\u{1F4A1} Hint: ' + hint;
+              // Setting textContent replaces its text node, triggering this observer again.
+              if (mine.textContent !== text) mine.textContent = text;
+              return;
+            }
             mine?.remove();
             const p = document.createElement('p'); p.id = ID;
             p.style.cssText = 'margin:4px 0 0;font-size:12px;opacity:.75';
