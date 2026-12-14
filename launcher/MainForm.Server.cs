@@ -35,9 +35,8 @@ internal sealed partial class MainForm
     private int CurrentPort => ServiceMode ? _serviceConfig?.Port ?? _settings.Port : _server.IsRunning ? _activePort : _settings.Port;
     private string CurrentHost => ServiceMode ? _serviceConfig?.Host ?? _settings.Host : _settings.Host;
     private bool CurrentAllowLan => CurrentHost == "0.0.0.0";
-    // The dashboard is served by the launcher's own WebHost (random port), not the server (CurrentPort).
-    // Use 127.0.0.1 so it matches the cookie domain set by WebHost.Harden.
-    private string DashboardUrl => $"http://127.0.0.1:{_host.Port}/";
+    // The dashboard is the FreeLLMAPI web UI served by the node server, not the launcher's WebHost.
+    private string DashboardUrl => $"http://localhost:{CurrentPort}/";
 
     private void Log(string message) => _events.Log("[launcher] " + message);
 

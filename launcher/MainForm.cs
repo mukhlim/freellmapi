@@ -591,7 +591,8 @@ internal sealed partial class MainForm : KryptonForm
             await PageChrome.ApplyAsync(_dashboard.CoreWebView2);
             TrackZoom(_dashboard, "dashboard");
             var core = _dashboard.CoreWebView2;
-            _host.Harden(core);
+            // Not WebHost.Harden: this pane loads the node server's dashboard, not the launcher's
+            // panels, so it must not be locked to the WebHost origin or given its session cookie.
             core.Settings.IsStatusBarEnabled = false;
             // The dashboard login: offer to save it (WebView2's own prompt, stored encrypted in this
             // profile) and fill it next time. The panels keep both off (WebHost.Harden).
@@ -679,8 +680,7 @@ internal sealed partial class MainForm : KryptonForm
         Uri.TryCreate(uri, UriKind.Absolute, out var parsed)
         && parsed.Scheme is "http" or "https"
         && parsed.Port == CurrentPort
-        && (parsed.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
-            || parsed.Host.Equals("127.0.0.1", StringComparison.OrdinalIgnoreCase));
+        && parsed.Host.Equals("localhost", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Answers <see cref="DashboardLoginGuard"/>'s request for the account email. Only the
